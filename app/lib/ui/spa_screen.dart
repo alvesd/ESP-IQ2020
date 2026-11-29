@@ -2,6 +2,7 @@
 // adapts to 1-3 jets, Celsius/Fahrenheit, Coolzone, salt systems, audio, lights modules, etc.
 import 'dart:async';
 import 'dart:math';
+import 'dart:ui' show DisplayFeature, DisplayFeatureType;
 
 import 'package:flutter/material.dart';
 
@@ -17,6 +18,50 @@ import 'logo_light_badge.dart';
 import 'native_tabs.dart';
 import 'salt_shaker_icon.dart';
 import 'sparkline_chart.dart';
+
+/// Split-pane layout dimensions when unfolded on a foldable or large tablet.
+@immutable
+class SplitPaneSpec {
+  final double leftWidth;
+  final double hingeWidth;
+  const SplitPaneSpec({required this.leftWidth, this.hingeWidth = 1});
+
+  @override
+  bool operator ==(Object other) =>
+      other is SplitPaneSpec && other.leftWidth == leftWidth && other.hingeWidth == hingeWidth;
+
+  @override
+  int get hashCode => Object.hash(leftWidth, hingeWidth);
+}
+
+/// Computes split-pane geometry for unfolded foldables and large tablets, or `null` for
+/// single-pane layouts (phones, folded foldables, short landscape phone windows).
+SplitPaneSpec? computeSplitPane(BoxConstraints constraints, List<DisplayFeature> displayFeatures) {
+  final w = constraints.maxWidth;
+  final h = constraints.maxHeight;
+  if (!w.isFinite || !h.isFinite || w < 600) return null;
+
+  for (final df in displayFeatures) {
+    if ((df.type == DisplayFeatureType.hinge || df.type == DisplayFeatureType.fold) &&
+        df.bounds.height > df.bounds.width) {
+      final hingeLeft = df.bounds.left.clamp(0.0, w);
+      final hingeRight = df.bounds.right.clamp(hingeLeft, w);
+      final rightWidth = w - hingeRight;
+      if (hingeLeft >= 260 && rightWidth >= 260) {
+        return SplitPaneSpec(
+          leftWidth: hingeLeft,
+          hingeWidth: max(1.0, hingeRight - hingeLeft),
+        );
+      }
+    }
+  }
+
+  if (w >= 700 && h >= 500) {
+    const divider = 1.0;
+    return SplitPaneSpec(leftWidth: (w - divider) / 2, hingeWidth: divider);
+  }
+  return null;
+}
 
 class SpaScreen extends StatefulWidget {
   final SavedDevice device;
@@ -164,8 +209,12 @@ class _SpaScreenState extends State<SpaScreen> {
     });
   }
 
-  /// Selected tab, by label so it survives the Salt tab appearing once entities arrive.
+  /// Selected tab in single-pane mode, by label so it survives Salt appearing once entities arrive.
   String _tab = 'Comfort';
+
+  /// Selected tab for the left pane in split-pane mode (Settings by default; Comfort stays locked
+  /// to the right pane).
+  String _leftTab = 'Settings';
 
   /// True once the native iOS tab bar is showing our tabs (iPhone Duo: its system bar), in
   /// which case Flutter draws no navigation of its own.
@@ -183,6 +232,14 @@ class _SpaScreenState extends State<SpaScreen> {
   static Widget _tabIcon(String label, IconData icon) =>
       label == 'Salt' ? const SaltShakerIcon() : Icon(icon);
 
+  void _selectTab(String label) {
+    if (!mounted) return;
+    setState(() {
+      _tab = label;
+      if (label != 'Comfort') _leftTab = label;
+    });
+  }
+
   void _syncNativeTabs(List<String> labels, String selected) {
     if (!NativeTabs.supported) return;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -191,7 +248,9 @@ class _SpaScreenState extends State<SpaScreen> {
         [for (final l in labels) NativeTab(l, l, _symbols[l] ?? 'circle')],
         selected,
         (id) {
-          if (mounted && id != _tab) setState(() => _tab = id);
+          if (mounted && (id != _tab || (id != 'Comfort' && id != _leftTab))) {
+            _selectTab(id);
+          }
         },
       );
       if (mounted && ok != _nativeTabs) setState(() => _nativeTabs = ok);
@@ -235,29 +294,64 @@ class _SpaScreenState extends State<SpaScreen> {
             (label: 'Salt', icon: Icons.water_drop_outlined, selectedIcon: Icons.water_drop, page: _saltPage(c, groups)),
           (label: 'Settings', icon: Icons.settings_outlined, selectedIcon: Icons.settings, page: _settingsPage(c, groups)),
         ];
-        final index = tabs.indexWhere((t) => t.label == _tab).clamp(0, tabs.length - 1);
-        _syncNativeTabs([for (final t in tabs) t.label], tabs[index].label);
 
         return LayoutBuilder(builder: (context, constraints) {
           // Native tab bar when available; otherwise Flutter's own rail (wide) or bottom bar.
+          final media = MediaQuery.of(context);
           final ownNav = !_nativeTabs;
-          final wide = useRail(constraints, MediaQuery.viewPaddingOf(context));
-          final body = RefreshIndicator(
-            onRefresh: () async {
-              await _client.disconnect();
-              await _client.connect();
-            },
-            child: ListView(
-              key: PageStorageKey('tab-${tabs[index].label}'),
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              children: [
-                if (c.status != ConnectionStatus.connected)
-                  _ConnectionBanner(client: c, onConfigure: _editConnection),
-                ...tabs[index].page,
+          final wide = useRail(constraints, media.viewPadding);
+          final split = computeSplitPane(constraints, media.displayFeatures);
+          final comfortTab = tabs.firstWhere((t) => t.label == 'Comfort');
+          final leftTabs = tabs.where((t) => t.label != 'Comfort').toList();
+          final navTabs = split != null ? leftTabs : tabs;
+          final activeLabel = split != null ? _leftTab : _tab;
+          final navIndex = navTabs.indexWhere((t) => t.label == activeLabel).clamp(0, navTabs.length - 1);
+          _syncNativeTabs([for (final t in navTabs) t.label], navTabs[navIndex].label);
+
+          Widget paneList(String storageKey, List<Widget> children, {required bool showBanner}) => RefreshIndicator(
+                onRefresh: () async {
+                  await _client.disconnect();
+                  await _client.connect();
+                },
+                child: ListView(
+                  key: PageStorageKey(storageKey),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                  children: [
+                    if (showBanner && c.status != ConnectionStatus.connected)
+                      _ConnectionBanner(client: c, onConfigure: _editConnection),
+                    ...children,
+                  ],
+                ),
+              );
+
+          final Widget mainContent;
+          if (split != null) {
+            final leftPane = paneList('left-${navTabs[navIndex].label}', navTabs[navIndex].page, showBanner: false);
+            final rightPane = paneList('right-Comfort', comfortTab.page, showBanner: false);
+            final panes = Row(children: [
+              if (split.hingeWidth > 1) ...[
+                SizedBox(width: split.leftWidth, child: leftPane),
+                SizedBox(width: split.hingeWidth, child: const Center(child: VerticalDivider(width: 1))),
+              ] else ...[
+                Expanded(child: leftPane),
+                const VerticalDivider(width: 1),
               ],
-            ),
-          );
-          void select(int i) => setState(() => _tab = tabs[i].label);
+              Expanded(child: rightPane),
+            ]);
+            mainContent = c.status != ConnectionStatus.connected
+                ? Column(children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: _ConnectionBanner(client: c, onConfigure: _editConnection),
+                    ),
+                    Expanded(child: panes),
+                  ])
+                : panes;
+          } else {
+            mainContent = paneList('tab-${navTabs[navIndex].label}', navTabs[navIndex].page, showBanner: true);
+          }
+
+          void select(int i) => _selectTab(navTabs[i].label);
 
           return Scaffold(
             appBar: AppBar(
@@ -271,10 +365,10 @@ class _SpaScreenState extends State<SpaScreen> {
             bottomNavigationBar: (!ownNav || wide)
                 ? null
                 : NavigationBar(
-                    selectedIndex: index,
+                    selectedIndex: navIndex,
                     onDestinationSelected: select,
                     destinations: [
-                      for (final t in tabs)
+                      for (final t in navTabs)
                         NavigationDestination(icon: _tabIcon(t.label, t.icon), selectedIcon: _tabIcon(t.label, t.selectedIcon), label: t.label),
                     ],
                   ),
@@ -285,7 +379,7 @@ class _SpaScreenState extends State<SpaScreen> {
               bottom: false,
               child: (ownNav && wide)
                   ? Row(children: [
-                      Expanded(child: body),
+                      Expanded(child: mainContent),
                       const VerticalDivider(width: 1),
                       // Rail on the trailing edge, next to the Duo's system bar. Scrolls when the
                       // window is short (landscape phone, half-open Duo), so it never overflows;
@@ -296,15 +390,15 @@ class _SpaScreenState extends State<SpaScreen> {
                             constraints: BoxConstraints(minHeight: rail.maxHeight),
                             child: IntrinsicHeight(
                               child: NavigationRail(
-                                selectedIndex: index,
+                                selectedIndex: navIndex,
                                 onDestinationSelected: select,
-                                labelType: rail.maxHeight < 80.0 * tabs.length + 40
+                                labelType: rail.maxHeight < 80.0 * navTabs.length + 40
                                     ? NavigationRailLabelType.selected
                                     : NavigationRailLabelType.all,
                                 // Centered vertically: reachable by the thumb holding the device.
                                 groupAlignment: 0,
                                 destinations: [
-                                  for (final t in tabs)
+                                  for (final t in navTabs)
                                     NavigationRailDestination(
                                         icon: _tabIcon(t.label, t.icon), selectedIcon: _tabIcon(t.label, t.selectedIcon), label: Text(t.label)),
                                 ],
@@ -314,7 +408,7 @@ class _SpaScreenState extends State<SpaScreen> {
                         ),
                       ),
                     ])
-                  : body,
+                  : mainContent,
             ),
           );
         });
@@ -346,7 +440,7 @@ class _SpaScreenState extends State<SpaScreen> {
           readyEtaSeconds: g.readyEtaSecondsSensor,
           heatingRateCalibrated: g.heatingRateCalibratedSensor,
           heatingProgress: g.heatingProgressSensor,
-          onTapSalt: g.hasSalt ? () => setState(() => _tab = 'Salt') : null,
+          onTapSalt: g.hasSalt ? () => _selectTab('Salt') : null,
           heatUpTempC: heatUpC,
           vacationTempC: vacationC,
         ),
@@ -1663,14 +1757,24 @@ class _ClimateCardState extends State<_ClimateCard> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(color: white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(20)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(action.$2, color: white, size: 16),
-                  const SizedBox(width: 6),
-                  Text(action.$1, style: theme.textTheme.labelMedium?.copyWith(color: white)),
-                ]),
+              Flexible(
+                fit: FlexFit.loose,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(color: white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(20)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(action.$2, color: white, size: 16),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        action.$1,
+                        style: theme.textTheme.labelMedium?.copyWith(color: white),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ]),
+                ),
               ),
               const SizedBox(width: 8),
               if (widget.logoLight != null)
@@ -1692,7 +1796,14 @@ class _ClimateCardState extends State<_ClimateCard> {
                 )
               else ...[
                 const Spacer(),
-                Text(info.name, style: theme.textTheme.labelLarge?.copyWith(color: white.withValues(alpha: 0.85))),
+                Flexible(
+                  child: Text(
+                    info.name,
+                    style: theme.textTheme.labelLarge?.copyWith(color: white.withValues(alpha: 0.85)),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ],
             ],
           ),
