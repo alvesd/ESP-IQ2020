@@ -173,6 +173,10 @@ globals:                               # MOBILE: ESP32-side heating rate-of-rise
     type: int
     restore_value: no
     initial_value: '0'
+  - id: auto_clean_last_day            # MOBILE: YYYYMMDD guard so daily auto-clean fires at most once/day
+    type: int
+    restore_value: no
+    initial_value: '0'
 
 # If using Celsius units on the hot tub remote, replace _f_ with _c_ in the three entries below.
 # Feel free to remove any sensor that are not relevant for your hot tub.
@@ -396,6 +400,13 @@ switch:
     id: salt_boost_switch
     icon: "mdi:rocket-launch"
     datapoint: 8
+  - platform: template                 # MOBILE: daily auto-clean schedule toggle
+    id: auto_clean_enabled
+    name: "Auto Clean"
+    entity_category: config
+    icon: "mdi:calendar-clock"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
 
 select:
   - platform: iq2020
@@ -443,6 +454,19 @@ number:
     min_value: 79
     max_value: 104
     step: 1
+  - platform: template                 # MOBILE: daily auto-clean minute of day (0..1439, default 2:00 PM)
+    id: auto_clean_time
+    name: "Auto Clean Time"
+    entity_category: config
+    icon: "mdi:clock-outline"
+    optimistic: true
+    restore_value: true
+    initial_value: 840
+    min_value: 0
+    max_value: 1439
+    step: 1
+    set_action:
+      - lambda: 'id(auto_clean_last_day) = 0;'
 
 fan:
   - platform: iq2020
@@ -534,6 +558,7 @@ interval:
   - interval: 15s
     then:
       - script.execute: update_heating_eta
+      - script.execute: check_auto_clean # MOBILE: daily auto-clean schedule check
 
 script:                                # MOBILE: ESP32 rate-of-rise + Ready ETA tracker
   - id: update_heating_eta
@@ -676,3 +701,20 @@ script:                                # MOBILE: ESP32 rate-of-rise + Ready ETA 
           pub_num(id(heating_progress), pct, 1.0f);
           pub_bin(id(heating_rate_calibrated), calibrated);
           pub_txt(id(ready_time), ready_str);
+
+  - id: check_auto_clean               # MOBILE: trigger Clean Cycle once per calendar day at scheduled minute
+    mode: single
+    then:
+      - lambda: |-
+          if (!id(auto_clean_enabled).state) return;
+          if (!id(auto_clean_time).has_state() || std::isnan(id(auto_clean_time).state)) return;
+          auto now = id(sntp_time).now();
+          if (!now.is_valid()) return;
+          const int today = now.year * 10000 + now.month * 100 + now.day_of_month;
+          const int now_min = now.hour * 60 + now.minute;
+          const int sched_min = (int) lroundf(id(auto_clean_time).state);
+          if (sched_min < 0 || sched_min > 1439) return;
+          if (now_min != sched_min || id(auto_clean_last_day) == today) return;
+          id(auto_clean_last_day) = today;
+          if (id(jets1).state || id(clean_cycle_switch).state) return;
+          id(clean_cycle_switch).turn_on();

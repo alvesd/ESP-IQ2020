@@ -21,7 +21,9 @@ import 'sparkline_chart.dart';
 class SpaScreen extends StatefulWidget {
   final SavedDevice device;
   final DeviceStore store;
-  const SpaScreen({super.key, required this.device, required this.store});
+  @visibleForTesting
+  final EspHomeClient Function(SavedDevice device)? clientFactory;
+  const SpaScreen({super.key, required this.device, required this.store, this.clientFactory});
 
   @override
   State<SpaScreen> createState() => _SpaScreenState();
@@ -35,6 +37,7 @@ class _SpaScreenState extends State<SpaScreen> {
   HistoryTimeframe _historyTimeframe = HistoryTimeframe.days31;
 
   EspHomeClient _createClient(SavedDevice d) {
+    if (widget.clientFactory != null) return widget.clientFactory!(d);
     final remote = d.effectiveRemote;
     return EspHomeClient(
       host: d.host,
@@ -213,7 +216,7 @@ class _SpaScreenState extends State<SpaScreen> {
       listenable: Listenable.merge([_client, widget.store]),
       builder: (context, _) {
         final c = _client;
-        final groups = _EntityGroups(c);
+        final groups = SpaEntityGroups(c);
         final tabs = [
           (label: 'Comfort', icon: Icons.hot_tub_outlined, selectedIcon: Icons.hot_tub, page: _comfortPage(c, groups)),
           (
@@ -319,10 +322,17 @@ class _SpaScreenState extends State<SpaScreen> {
     );
   }
 
-  List<Widget> _comfortPage(EspHomeClient c, _EntityGroups g) {
+  List<Widget> _comfortPage(EspHomeClient c, SpaEntityGroups g) {
     final f = c.entities.values.any((e) => e.kind == EntityKind.sensor && e.unit == '°F');
     final heatUpC = _presetTempC(g.heatUpTempNumber, _device.heatUpTempC, c, f);
     final vacationC = _presetTempC(g.vacationTempNumber, _device.vacationTempC, c, f);
+    final autoCleanOn =
+        g.autoCleanSwitch != null && (c.states[g.autoCleanSwitch!.key]?.boolValue ?? false);
+    final autoCleanRaw =
+        g.autoCleanTimeNumber != null ? c.states[g.autoCleanTimeNumber!.key]?.number : null;
+    final autoCleanScheduleLabel = (autoCleanOn && autoCleanRaw != null && autoCleanRaw.isFinite)
+        ? 'Daily ${formatAutoCleanTime(clampAutoCleanMinutes(autoCleanRaw))}'
+        : null;
     return [
       for (final e in g.climates)
         _ClimateCard(
@@ -358,7 +368,13 @@ class _SpaScreenState extends State<SpaScreen> {
                 : Card(margin: EdgeInsets.zero, child: _GenericRow(client: c, info: e, run: _run)),
           ),
         _TileGrid(children: [
-          for (final e in [...g.saltSwitches, ...g.switches]) _ToggleTile(client: c, info: e, run: _run),
+          for (final e in [...g.saltSwitches, ...g.switches])
+            _ToggleTile(
+              client: c,
+              info: e,
+              run: _run,
+              scheduleLabel: e.objectId == 'clean_cycle' ? autoCleanScheduleLabel : null,
+            ),
         ]),
       ],
       if (g.comfortSensors.isNotEmpty ||
@@ -434,7 +450,7 @@ class _SpaScreenState extends State<SpaScreen> {
   List<Widget> _sensorPage(EspHomeClient c, List<EntityInfo> sensors, String title, String empty) {
     final isPowerTab = title == 'Power';
     final isUsageTab = title == 'Usage';
-    final g = _EntityGroups(c);
+    final g = SpaEntityGroups(c);
     final hasPowerCharts = isPowerTab &&
         (g.historyPower != null ||
             g.historyPowerDaily != null ||
@@ -486,7 +502,7 @@ class _SpaScreenState extends State<SpaScreen> {
     ];
   }
 
-  List<Widget> _saltPage(EspHomeClient c, _EntityGroups g) {
+  List<Widget> _saltPage(EspHomeClient c, SpaEntityGroups g) {
     final level = g.saltLevelSensor;
     final others = g.saltSensors.where((e) => e != level).toList();
     final saltHist = g.historySalt == null ? HistorySeries.empty : HistorySeries.parse(c.states[g.historySalt!.key]?.text);
@@ -517,7 +533,7 @@ class _SpaScreenState extends State<SpaScreen> {
     ];
   }
 
-  List<Widget> _settingsPage(EspHomeClient c, _EntityGroups g) {
+  List<Widget> _settingsPage(EspHomeClient c, SpaEntityGroups g) {
     final f = c.entities.values.any((e) => e.kind == EntityKind.sensor && e.unit == '°F');
     final climate = g.climates.firstOrNull;
     final minC = climate?.minValue ?? ((79 - 32) * 5 / 9);
@@ -611,6 +627,15 @@ class _SpaScreenState extends State<SpaScreen> {
           onIncrease: () => setPreset(g.vacationTempNumber, snapDisp(vacationDisp + stepDisplay), false),
         ),
       ]),
+      if (g.autoCleanSwitch != null || g.autoCleanTimeNumber != null) ...[
+        const _Section('Auto Clean'),
+        _AutoCleanCard(
+          client: c,
+          enabledSwitch: g.autoCleanSwitch,
+          timeNumber: g.autoCleanTimeNumber,
+          run: _run,
+        ),
+      ],
       // On/off spa settings live on the Comfort tab; only adjustable values remain here.
       if (g.selects.isNotEmpty || g.numbers.isNotEmpty) ...[
         const _Section('Adjustments'),
@@ -753,12 +778,14 @@ bool isRestartButtonEntity(EntityInfo e) =>
 
 /// Splits the device's entities into the tabs. Pure function of the entity list, so it adapts
 /// to whatever the spa's firmware exposes.
-class _EntityGroups {
+@visibleForTesting
+class SpaEntityGroups {
   late final List<EntityInfo> climates, fans, lights, switches, selects, numbers, status, buttons, config;
   late final List<EntityInfo> comfortSensors, powerSensors, usageSensors;
   late final EntityInfo? logoLight;
   late final EntityInfo? restartButton;
   late final EntityInfo? heatUpTempNumber, vacationTempNumber;
+  late final EntityInfo? autoCleanSwitch, autoCleanTimeNumber;
   late final EntityInfo? readyEtaSecondsSensor, heatingRateSensor, heatingProgressSensor, heatingRateCalibratedSensor, readyTimeTextSensor;
   late final EntityInfo? historyWaterTemp,
       historyWaterTempDaily,
@@ -790,7 +817,7 @@ class _EntityGroups {
   bool get hasSalt =>
       saltSensors.isNotEmpty || saltStatus.isNotEmpty || saltControls.isNotEmpty || saltButtons.isNotEmpty;
 
-  _EntityGroups(EspHomeClient c) {
+  SpaEntityGroups(EspHomeClient c) {
     final all = c.entities.values.where((e) => !e.disabledByDefault);
     bool isHistory(EntityInfo e) => e.objectId.startsWith('history_');
     EntityInfo? hist(String id) =>
@@ -824,6 +851,13 @@ class _EntityGroups {
         visible.where((e) => e.kind == EntityKind.number && e.objectId == 'heat_up_temperature').firstOrNull;
     vacationTempNumber =
         visible.where((e) => e.kind == EntityKind.number && e.objectId == 'vacation_temperature').firstOrNull;
+    autoCleanSwitch = visible
+        .where((e) =>
+            e.kind == EntityKind.switch_ &&
+            (e.objectId == 'auto_clean' || e.objectId == 'auto_clean_enabled'))
+        .firstOrNull;
+    autoCleanTimeNumber =
+        visible.where((e) => e.kind == EntityKind.number && e.objectId == 'auto_clean_time').firstOrNull;
     readyEtaSecondsSensor =
         visible.where((e) => e.kind == EntityKind.sensor && e.objectId == 'ready_eta_seconds').firstOrNull;
     heatingRateSensor = visible.where((e) => e.kind == EntityKind.sensor && e.objectId == 'heating_rate').firstOrNull;
@@ -847,10 +881,10 @@ class _EntityGroups {
     // Light switches get a big tile next to the jets on Comfort; the rest go to Settings.
     bool isLight(EntityInfo e) => e.objectId.contains('light') || e.icon.contains('lightbulb');
     lights = allSwitches.where(isLight).toList();
-    switches = allSwitches.where((e) => !isLight(e)).toList();
+    switches = allSwitches.where((e) => !isLight(e) && e != autoCleanSwitch).toList();
     selects = kind(EntityKind.select);
     numbers = kind(EntityKind.number)
-        .where((e) => e != heatUpTempNumber && e != vacationTempNumber)
+        .where((e) => e != heatUpTempNumber && e != vacationTempNumber && e != autoCleanTimeNumber)
         .toList();
     status = [
       ...kind(EntityKind.binarySensor),
@@ -858,7 +892,12 @@ class _EntityGroups {
     ];
     buttons = kind(EntityKind.button).where((e) => e != restartButton).toList();
     config = [for (final k in EntityKind.values) ...kind(k, main: false)]
-        .where((e) => e != heatUpTempNumber && e != vacationTempNumber && e != restartButton)
+        .where((e) =>
+            e != heatUpTempNumber &&
+            e != vacationTempNumber &&
+            e != autoCleanSwitch &&
+            e != autoCleanTimeNumber &&
+            e != restartButton)
         .toList();
 
     powerSensors = [];
@@ -1100,6 +1139,24 @@ String _sensorText(EspHomeClient client, EntityInfo e) {
   return '${_fmt(v, e.accuracyDecimals)} ${e.unit}'.trim();
 }
 
+int clampAutoCleanMinutes(num value) => value.isFinite ? value.round().clamp(0, 1439) : 840;
+
+TimeOfDay autoCleanMinutesToTimeOfDay(int minutes) {
+  final m = clampAutoCleanMinutes(minutes);
+  return TimeOfDay(hour: m ~/ 60, minute: m % 60);
+}
+
+int timeOfDayToAutoCleanMinutes(TimeOfDay time) => (time.hour * 60 + time.minute).clamp(0, 1439);
+
+String formatAutoCleanTime(int minutes) {
+  final m = clampAutoCleanMinutes(minutes);
+  final h24 = m ~/ 60;
+  final mm = m % 60;
+  final h12 = h24 % 12 == 0 ? 12 : h24 % 12;
+  final period = h24 >= 12 ? 'PM' : 'AM';
+  return '$h12:${mm.toString().padLeft(2, '0')} $period';
+}
+
 IconData _iconFor(EntityInfo e) {
   final id = '${e.objectId} ${e.icon}';
   if (id.contains('light')) return Icons.lightbulb;
@@ -1199,7 +1256,8 @@ class _ToggleTile extends StatelessWidget {
   final EspHomeClient client;
   final EntityInfo info;
   final _Runner run;
-  const _ToggleTile({required this.client, required this.info, required this.run});
+  final String? scheduleLabel;
+  const _ToggleTile({required this.client, required this.info, required this.run, this.scheduleLabel});
 
   @override
   Widget build(BuildContext context) {
@@ -1208,6 +1266,8 @@ class _ToggleTile extends StatelessWidget {
     final enabled = s != null && client.status == ConnectionStatus.connected;
     final accent = _accentFor(info);
     final theme = Theme.of(context);
+    final baseStatus = s == null ? '—' : (on ? 'On' : 'Off');
+    final statusText = (s != null && scheduleLabel != null) ? '$baseStatus · $scheduleLabel' : baseStatus;
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
@@ -1232,8 +1292,12 @@ class _ToggleTile extends StatelessWidget {
             ]),
             const SizedBox(height: 8),
             Text(info.name, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
-            Text(s == null ? '—' : (on ? 'On' : 'Off'),
-                style: theme.textTheme.bodySmall?.copyWith(color: on ? accent : theme.colorScheme.outline)),
+            Text(
+              statusText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(color: on ? accent : theme.colorScheme.outline),
+            ),
           ]),
         ),
       ),
@@ -2463,6 +2527,98 @@ class _PresetTempRow extends StatelessWidget {
           onPressed: canIncrease ? onIncrease : null,
         ),
       ]),
+    );
+  }
+}
+
+class _AutoCleanCard extends StatelessWidget {
+  final EspHomeClient client;
+  final EntityInfo? enabledSwitch;
+  final EntityInfo? timeNumber;
+  final _Runner run;
+
+  const _AutoCleanCard({
+    required this.client,
+    required this.enabledSwitch,
+    required this.timeNumber,
+    required this.run,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final connected = client.status == ConnectionStatus.connected;
+    final sw = enabledSwitch;
+    final swState = sw == null ? null : client.states[sw.key];
+    final swOn = swState?.boolValue ?? false;
+    final swEnabled = sw != null && swState != null && connected;
+
+    final numEnt = timeNumber;
+    final numState = numEnt == null ? null : client.states[numEnt.key];
+    final rawMin = numState?.number;
+    final hasTime = rawMin != null && rawMin.isFinite;
+    final mins = hasTime ? clampAutoCleanMinutes(rawMin) : 840;
+    final timeText = hasTime ? formatAutoCleanTime(mins) : '—';
+    final timeEnabled = numEnt != null && numState != null && connected;
+    final swSub = (swOn && hasTime) ? 'Daily at $timeText' : 'Run Clean Cycle daily';
+
+    return Card(
+      child: Column(
+        children: [
+          if (sw != null)
+            ListTile(
+              leading: const _IconBadge(icon: Icons.cleaning_services, color: _cleanColor, size: 18),
+              title: const Text('Auto Clean'),
+              subtitle: Text(
+                swSub,
+                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+              trailing: Switch(
+                value: swOn,
+                activeTrackColor: _cleanColor,
+                onChanged: swEnabled ? (v) => run(() => client.setSwitch(sw.key, v)) : null,
+              ),
+              onTap: swEnabled ? () => run(() => client.setSwitch(sw.key, !swOn)) : null,
+            ),
+          if (numEnt != null)
+            ListTile(
+              leading: const _IconBadge(icon: Icons.schedule, color: _cleanColor, size: 18),
+              title: const Text('Scheduled time'),
+              subtitle: Text(
+                'Daily',
+                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    timeText,
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.chevron_right),
+                ],
+              ),
+              enabled: timeEnabled,
+              onTap: timeEnabled
+                  ? () async {
+                      final picked = await showTimePicker(
+                        context: context,
+                        initialTime: autoCleanMinutesToTimeOfDay(mins),
+                        builder: (pickerContext, child) => MediaQuery(
+                          data: MediaQuery.of(pickerContext).copyWith(alwaysUse24HourFormat: false),
+                          child: child ?? const SizedBox.shrink(),
+                        ),
+                      );
+                      if (picked != null) {
+                        final nextMins = timeOfDayToAutoCleanMinutes(picked);
+                        run(() => client.setNumber(numEnt.key, nextMins.toDouble()));
+                      }
+                    }
+                  : null,
+            ),
+        ],
+      ),
     );
   }
 }
