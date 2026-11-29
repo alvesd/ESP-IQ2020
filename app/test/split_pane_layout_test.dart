@@ -306,5 +306,55 @@ void main() {
       expect(find.descendant(of: find.byType(NavigationRail), matching: find.text('Comfort')), findsOneWidget);
       expect(find.text('TEMPERATURE PRESETS'), findsNothing);
     });
+
+    testWidgets('closing a foldable returns to the Comfort screen in single-pane mode', (tester) async {
+      final client = _buildFullSpaClient();
+
+      // 1. Start unfolded (951x669), switch left pane to Power (right pane stays Comfort).
+      await tester.binding.setSurfaceSize(const Size(951, 669));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(_buildHarness(const Size(951, 669), client));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.descendant(of: find.byType(NavigationRail), matching: find.text('Power')));
+      await tester.pumpAndSettle();
+      expect(find.text('Heater Power'), findsOneWidget);
+
+      // Fold closed (466x678) -> returns to Comfort in single-pane NavigationBar.
+      await tester.binding.setSurfaceSize(const Size(466, 678));
+      await tester.pumpWidget(_buildHarness(const Size(466, 678), client));
+      await tester.pumpAndSettle();
+
+      var navBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+      expect(navBar.selectedIndex, 0);
+      expect(find.text('Heater Power'), findsNothing);
+      expect(find.text('TEMPERATURE PRESETS'), findsNothing);
+      await tester.scrollUntilVisible(find.text('Clean Cycle'), 300, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Clean Cycle'), findsOneWidget);
+
+      // 2. While folded, navigate to Power, then unfold and fold back closed -> still returns to Comfort.
+      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Power')));
+      await tester.pumpAndSettle();
+      expect(find.text('Heater Power'), findsOneWidget);
+
+      await tester.binding.setSurfaceSize(const Size(951, 669));
+      await tester.pumpWidget(_buildHarness(const Size(951, 669), client));
+      await tester.pumpAndSettle();
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(find.text('Heater Power'), findsOneWidget);
+
+      await tester.binding.setSurfaceSize(const Size(466, 678));
+      await tester.pumpWidget(_buildHarness(const Size(466, 678), client));
+      await tester.pumpAndSettle();
+
+      navBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+      expect(navBar.selectedIndex, 0);
+      expect(find.text('Heater Power'), findsNothing);
+      await tester.scrollUntilVisible(find.text('Clean Cycle'), 300, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Clean Cycle'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

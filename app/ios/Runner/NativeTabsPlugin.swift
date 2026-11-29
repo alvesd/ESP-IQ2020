@@ -22,6 +22,7 @@ final class NativeTabsPlugin: NSObject, UITabBarControllerDelegate {
   private weak var flutterViewController: UIViewController?
   private var containers: [String: UIViewController] = [:]
   private var tabIDs: [String] = []
+  private var isUpdatingTabs = false
 
   init(registrar: FlutterPluginRegistrar) {
     channel = FlutterMethodChannel(name: "iq2020/native_tabs", binaryMessenger: registrar.messenger())
@@ -55,6 +56,8 @@ final class NativeTabsPlugin: NSObject, UITabBarControllerDelegate {
   /// Returns false when the Flutter view isn't in a window yet; Flutter then keeps its own bar.
   private func setTabs(_ specs: [[String: String]], selected: String?) -> Bool {
     guard let tbc = ensureTabBarController() else { return false }
+    isUpdatingTabs = true
+    defer { isUpdatingTabs = false }
     let ids = specs.compactMap { $0["id"] }
     if ids != tabIDs {
       tabIDs = ids
@@ -138,6 +141,8 @@ final class NativeTabsPlugin: NSObject, UITabBarControllerDelegate {
 
   func tabBarController(_ tabBarController: UITabBarController, didSelectTab selectedTab: UITab, previousTab: UITab?) {
     embedFlutter(in: selectedTab.viewController)
-    channel.invokeMethod("selected", arguments: selectedTab.identifier)
+    if !isUpdatingTabs {
+      channel.invokeMethod("selected", arguments: selectedTab.identifier)
+    }
   }
 }
