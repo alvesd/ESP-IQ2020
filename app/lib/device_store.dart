@@ -173,29 +173,27 @@ class Discovery extends ChangeNotifier {
     await stop();
     final d = BonsoirDiscovery(type: serviceType);
     _discovery = d;
-    await d.ready;
+    await d.initialize();
     _sub = d.eventStream?.listen((event) {
-      final service = event.service;
-      if (service == null) return;
-      switch (event.type) {
-        case BonsoirDiscoveryEventType.discoveryServiceFound:
-          service.resolve(d.serviceResolver);
-        case BonsoirDiscoveryEventType.discoveryServiceResolved:
-          if (service is ResolvedBonsoirService) {
-            final txt = service.attributes;
-            final host = service.host;
-            if (host == null) return;
-            found[service.name] = DiscoveredDevice(
-              id: service.name,
-              friendlyName: txt['friendly_name'] ?? service.name,
-              host: host.endsWith('.') ? host.substring(0, host.length - 1) : host,
-              port: service.port,
-              encrypted: (txt['api_encryption'] ?? '').isNotEmpty,
-              projectName: txt['project_name'] ?? '',
-            );
-            notifyListeners();
-          }
-        case BonsoirDiscoveryEventType.discoveryServiceLost:
+      switch (event) {
+        case BonsoirDiscoveryServiceFoundEvent():
+          unawaited(event.service.resolve(d.serviceResolver));
+        case BonsoirDiscoveryServiceResolvedEvent(:final service):
+        case BonsoirDiscoveryServiceUpdatedEvent(:final service):
+          final txt = service.attributes;
+          final ipv4 = service.hostAddresses.where((a) => !a.contains(':')).firstOrNull;
+          final rawHost = ipv4 ?? ((service.hostname?.isNotEmpty ?? false) ? service.hostname : service.hostAddress);
+          if (rawHost == null || rawHost.isEmpty) return;
+          found[service.name] = DiscoveredDevice(
+            id: service.name,
+            friendlyName: txt['friendly_name'] ?? service.name,
+            host: rawHost.endsWith('.') ? rawHost.substring(0, rawHost.length - 1) : rawHost,
+            port: service.port,
+            encrypted: (txt['api_encryption'] ?? '').isNotEmpty,
+            projectName: txt['project_name'] ?? '',
+          );
+          notifyListeners();
+        case BonsoirDiscoveryServiceLostEvent(:final service):
           found.remove(service.name);
           notifyListeners();
         default:

@@ -48,7 +48,7 @@ class _MemorySecureStorage extends FlutterSecureStorage {
     AndroidOptions? aOptions,
     LinuxOptions? lOptions,
     WebOptions? webOptions,
-    MacOsOptions? mOptions,
+    AppleOptions? mOptions,
     WindowsOptions? wOptions,
   }) async =>
       _mem[key];
@@ -61,7 +61,7 @@ class _MemorySecureStorage extends FlutterSecureStorage {
     AndroidOptions? aOptions,
     LinuxOptions? lOptions,
     WebOptions? webOptions,
-    MacOsOptions? mOptions,
+    AppleOptions? mOptions,
     WindowsOptions? wOptions,
   }) async {
     if (value == null) {
@@ -364,6 +364,8 @@ void main() {
   group('SpaScreen Auto Clean widget behavior', () {
     testWidgets('Settings -> General places Auto Clean below Temperature presets and excludes from Device & diagnostics',
         (tester) async {
+      await tester.binding.setSurfaceSize(const Size(430, 932));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final client = _buildSpaClient(autoCleanOn: false, autoCleanMin: 840);
       final store = DeviceStore(storage: _MemorySecureStorage());
       const device = SavedDevice(id: 'hotspring', name: 'Hot Tub', host: '127.0.0.1');
@@ -397,6 +399,8 @@ void main() {
 
     testWidgets('Auto Clean switch toggles and showTimePicker selects arbitrary minute in 12-hour AM/PM',
         (tester) async {
+      await tester.binding.setSurfaceSize(const Size(430, 932));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final client = _buildSpaClient(autoCleanOn: false, autoCleanMin: 840);
       final store = DeviceStore(storage: _MemorySecureStorage());
       const device = SavedDevice(id: 'hotspring', name: 'Hot Tub', host: '127.0.0.1');
@@ -442,6 +446,8 @@ void main() {
 
     testWidgets('Comfort tab Clean Cycle tile displays scheduled time only when Auto Clean is enabled',
         (tester) async {
+      await tester.binding.setSurfaceSize(const Size(430, 932));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final client = _buildSpaClient(autoCleanOn: true, autoCleanMin: 840, cleanCycleOn: false);
       final store = DeviceStore(storage: _MemorySecureStorage());
       const device = SavedDevice(id: 'hotspring', name: 'Hot Tub', host: '127.0.0.1');
@@ -479,6 +485,8 @@ void main() {
 
     testWidgets('non-finite auto_clean_time values fall back cleanly without throwing',
         (tester) async {
+      await tester.binding.setSurfaceSize(const Size(430, 932));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       for (final bad in [double.nan, double.infinity, double.negativeInfinity]) {
         final client = _buildSpaClient(autoCleanOn: true, autoCleanMin: bad, cleanCycleOn: false);
         final store = DeviceStore(storage: _MemorySecureStorage());
