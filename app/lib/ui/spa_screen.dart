@@ -216,6 +216,10 @@ class _SpaScreenState extends State<SpaScreen> {
   /// to the right pane).
   String _leftTab = 'Settings';
 
+  /// Tracks whether the previous layout frame was split-pane so folding back to single-pane can
+  /// return the user to the Comfort screen.
+  bool _wasSplit = false;
+
   /// True once the native iOS tab bar is showing our tabs (iPhone Duo: its system bar), in
   /// which case Flutter draws no navigation of its own.
   bool _nativeTabs = false;
@@ -235,7 +239,7 @@ class _SpaScreenState extends State<SpaScreen> {
   void _selectTab(String label) {
     if (!mounted) return;
     setState(() {
-      _tab = label;
+      if (!_wasSplit) _tab = label;
       if (label != 'Comfort') _leftTab = label;
     });
   }
@@ -248,7 +252,8 @@ class _SpaScreenState extends State<SpaScreen> {
         [for (final l in labels) NativeTab(l, l, _symbols[l] ?? 'circle')],
         selected,
         (id) {
-          if (mounted && (id != _tab || (id != 'Comfort' && id != _leftTab))) {
+          final current = _wasSplit ? _leftTab : _tab;
+          if (mounted && id != current) {
             _selectTab(id);
           }
         },
@@ -301,10 +306,15 @@ class _SpaScreenState extends State<SpaScreen> {
           final ownNav = !_nativeTabs;
           final wide = useRail(constraints, media.viewPadding);
           final split = computeSplitPane(constraints, media.displayFeatures);
+          final isSplit = split != null;
+          if (_wasSplit && !isSplit) {
+            _tab = 'Comfort';
+          }
+          _wasSplit = isSplit;
           final comfortTab = tabs.firstWhere((t) => t.label == 'Comfort');
           final leftTabs = tabs.where((t) => t.label != 'Comfort').toList();
-          final navTabs = split != null ? leftTabs : tabs;
-          final activeLabel = split != null ? _leftTab : _tab;
+          final navTabs = isSplit ? leftTabs : tabs;
+          final activeLabel = isSplit ? _leftTab : _tab;
           final navIndex = navTabs.indexWhere((t) => t.label == activeLabel).clamp(0, navTabs.length - 1);
           _syncNativeTabs([for (final t in navTabs) t.label], navTabs[navIndex].label);
 
@@ -325,7 +335,7 @@ class _SpaScreenState extends State<SpaScreen> {
               );
 
           final Widget mainContent;
-          if (split != null) {
+          if (isSplit) {
             final leftPane = paneList('left-${navTabs[navIndex].label}', navTabs[navIndex].page, showBanner: false);
             final rightPane = paneList('right-Comfort', comfortTab.page, showBanner: false);
             final panes = Row(children: [
