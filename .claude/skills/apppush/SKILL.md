@@ -80,14 +80,10 @@ cd app && flutter build appbundle --release
   build/app/outputs/bundle/release/app-release.aab | grep Owner   # CN=Alves, not "Android Debug"
 ```
 
-Never print `key.properties`. Upload in Chrome (Play Console account **Alvesd**,
-`/console/u/1/`), IQ2020 Spa → Test and release → Internal testing → Create new release:
+Never print `key.properties`. Upload in the **built-in browser** (`https://play.google.com/console/u/0/developers/6898674150383054794`, Play Console account **Alvesd** / `darrincalves@gmail.com`), IQ2020 Spa → Test and release → Internal testing → Create new release:
 
-1. The `.aab` (~51 MB) is too big for a direct tool upload. Copy it to an empty scratch folder
-   and serve it on `127.0.0.1:8765` with a tiny Python server that adds
-   `Access-Control-Allow-Origin: *` and `Access-Control-Allow-Private-Network: true` (run it in
-   the background; stop it afterwards).
-2. In the page: `fetch('http://127.0.0.1:8765/app-release.aab', {targetAddressSpace:'loopback'})`
+1. Because the `.aab` (~60 MB) is too big for a direct tool upload and the built-in browser does not expose `evaluate_script`, either have the owner drag it into the upload zone in the built-in browser, or fall back to Chrome DevTools: copy it to an empty scratch folder and serve it on `127.0.0.1:8765` with `Access-Control-Allow-Origin: *` and `Access-Control-Allow-Private-Network: true` (run in background; stop it afterwards).
+2. With `evaluate_script` (Chrome fallback): `fetch('http://127.0.0.1:8765/app-release.aab', {targetAddressSpace:'loopback'})`
    → `File` → `DataTransfer` → set it on `input[type=file][accept=".aab"]` and dispatch one
    `change` event (one only: a second uploads a duplicate). If Chrome asks to allow local
    network access, the owner clicks Allow.

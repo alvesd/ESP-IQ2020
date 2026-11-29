@@ -85,6 +85,14 @@ Talking to a real device from the command line (independent of the Dart client):
 - The ESP32 allows at most 5 API connections. Each app relaunch leaves a stale connection until the ESP32's keepalive drops it, so rapid relaunches during testing show "Connection reset by peer" until the slots free up.
 - `device_store.dart`: saved devices and their API keys are kept in `flutter_secure_storage`. Discovery uses `bonsoir` for `_esphomelib._tcp`; iOS needs `NSLocalNetworkUsageDescription` and `NSBonjourServices`, which `bootstrap.sh` adds.
 
+## Browser workflow
+
+- Prefer the **built-in browser (`webview_browser`)** for Home Assistant (`https://wigwam.alves.us` externally or `http://192.168.5.185` on LAN), Google Play Console (`https://play.google.com/console/u/0/developers/6898674150383054794`, account `darrincalves@gmail.com`), and App Store Connect (`https://appstoreconnect.apple.com/teams/89346c07-9307-4422-846a-3203dc63c071/apps/6838518293/testflight/ios`), all signed in there.
+- Note `webview_browser` does not expose `evaluate_script`:
+  - For Google Play ~60 MB `.aab` uploads, ask the owner to drag-and-drop into the built-in browser upload zone, or fall back to Chrome DevTools `evaluate_script` + local `127.0.0.1:8765` CORS/`loopback` fetch.
+  - For ESPHome Device Builder's CodeMirror 6 in-place edit (`cmTile` / `EditorView.dispatch`), fall back to Chrome DevTools `evaluate_script` when needed — never overwrite inline secrets.
+- For non-interactive TestFlight uploads (`xcodebuild -exportArchive`), source `~/.appstoreconnect/asc.env` and pass `-authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"` without printing key values.
+
 ## Cross-platform & web parity
 
 Whenever a user-facing feature, control, preset, or status indicator is added or changed, update **all** applicable surfaces together so no device or UI falls behind:
