@@ -1,5 +1,5 @@
 import esphome.codegen as cg
-from esphome.components import sensor, text_sensor, time
+from esphome.components import binary_sensor, sensor, switch, text_sensor, time
 import esphome.config_validation as cv
 from esphome.const import CONF_ID, CONF_TIME_ID, ENTITY_CATEGORY_DIAGNOSTIC
 
@@ -13,6 +13,10 @@ CONF_ENERGY_IDS = "energy_ids"
 CONF_SALT_ID = "salt_id"
 CONF_FREE_HEAP_ID = "free_heap_id"
 CONF_HEATER_RUNTIME_ID = "heater_runtime_id"
+CONF_SALT_ERROR_ID = "salt_error_id"
+CONF_LOGO_LIGHTS_ID = "logo_lights_id"
+CONF_BUS_CONNECTED_ID = "bus_connected_id"
+CONF_CLEAN_CYCLE_ID = "clean_cycle_id"
 
 CONF_WATER_TEMP_SENSOR = "water_temp"
 CONF_WATER_TEMP_DAILY_SENSOR = "water_temp_daily"
@@ -28,6 +32,7 @@ CONF_SALT_MONTHLY_SENSOR = "salt_monthly"
 CONF_HEATER_DAILY_SENSOR = "heater_daily"
 CONF_HEATER_MONTHLY_SENSOR = "heater_monthly"
 CONF_FREE_HEAP_SENSOR = "free_heap"
+CONF_EVENTS_SENSOR = "events"
 
 iq2020_history_ns = cg.esphome_ns.namespace("iq2020_history")
 IQ2020History = iq2020_history_ns.class_("IQ2020History", cg.PollingComponent)
@@ -49,6 +54,7 @@ _OUTPUT_SENSORS = (
     (CONF_HEATER_DAILY_SENSOR, "set_heater_daily_history"),
     (CONF_HEATER_MONTHLY_SENSOR, "set_heater_monthly_history"),
     (CONF_FREE_HEAP_SENSOR, "set_free_heap_history"),
+    (CONF_EVENTS_SENSOR, "set_events_history"),
 )
 
 CONFIG_SCHEMA = cv.Schema(
@@ -62,6 +68,10 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_SALT_ID): cv.use_id(sensor.Sensor),
         cv.Optional(CONF_FREE_HEAP_ID): cv.use_id(sensor.Sensor),
         cv.Optional(CONF_HEATER_RUNTIME_ID): cv.use_id(sensor.Sensor),
+        cv.Optional(CONF_SALT_ERROR_ID): cv.use_id(sensor.Sensor),
+        cv.Optional(CONF_LOGO_LIGHTS_ID): cv.use_id(sensor.Sensor),
+        cv.Optional(CONF_BUS_CONNECTED_ID): cv.use_id(binary_sensor.BinarySensor),
+        cv.Optional(CONF_CLEAN_CYCLE_ID): cv.use_id(switch.Switch),
         **{cv.Optional(key): _DIAG_TEXT_SCHEMA for key, _ in _OUTPUT_SENSORS},
     }
 ).extend(cv.polling_component_schema("60s"))
@@ -93,6 +103,18 @@ async def to_code(config):
     if CONF_HEATER_RUNTIME_ID in config:
         s = await cg.get_variable(config[CONF_HEATER_RUNTIME_ID])
         cg.add(var.set_heater_runtime_source(s))
+    if CONF_SALT_ERROR_ID in config:
+        s = await cg.get_variable(config[CONF_SALT_ERROR_ID])
+        cg.add(var.set_salt_error_source(s))
+    if CONF_LOGO_LIGHTS_ID in config:
+        s = await cg.get_variable(config[CONF_LOGO_LIGHTS_ID])
+        cg.add(var.set_logo_lights_source(s))
+    if CONF_BUS_CONNECTED_ID in config:
+        bs = await cg.get_variable(config[CONF_BUS_CONNECTED_ID])
+        cg.add(var.set_bus_connected_source(bs))
+    if CONF_CLEAN_CYCLE_ID in config:
+        sw = await cg.get_variable(config[CONF_CLEAN_CYCLE_ID])
+        cg.add(var.set_clean_cycle_source(sw))
 
     for key, setter in _OUTPUT_SENSORS:
         if key in config:

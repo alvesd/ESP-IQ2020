@@ -9,48 +9,56 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Ccircle cx='18' cy='18' r='17' fill='%23071923' stroke='%232eb0ff' stroke-width='2'/%3E%3Cpath d='M18 6c-6.6 0-12 5.4-12 12 0 4.8 2.8 8.9 6.9 10.8C10.5 23 13.7 15.2 21.8 14.3 18.6 10.6 12.2 12.5 9.8 18c-.2-6.5 6.8-10.3 12.2-6.5l-2 2C14.7 9 9.5 14 12.6 19.6' fill='none' stroke='%232eb0ff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
 <title>IQ2020 Spa</title>
 <style>
-:root{--bg1:#06131c;--bg2:#0b2433;--card:rgba(16,38,52,.78);--card-solid:#102634;--border:rgba(255,255,255,.11);--fg:#f3f8fb;--muted:#97b4c4;--aqua:#4fe3eb;--amber:#ffb76b;--saltRed:#e5484d;--saltYel:#f5b83d;--saltGrn:#30a46c}
+:root{color-scheme:dark;--bg1:#040d15;--bg2:#0a2232;--card:rgba(15,37,51,.74);--card-solid:#102634;--border:rgba(255,255,255,.12);--fg:#f3f8fb;--muted:#a8c5d6;--aqua:#4fe3eb;--amber:#ffb76b;--saltRed:#e5484d;--saltYel:#f5b83d;--saltGrn:#30a46c;--fault:#ef4444;--warn:#f59e0b;--ok:#22c55e}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;padding:0;min-height:100%;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif;color:var(--fg);background:radial-gradient(120% 80% at 20% 0%,#0f3549 0%,var(--bg2) 45%,var(--bg1) 100%) fixed}
+html,body{margin:0;padding:0;min-height:100%;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif;color:var(--fg);background:radial-gradient(95% 70% at 14% 0%,#103b52 0%,rgba(16,59,82,0) 65%),radial-gradient(80% 60% at 88% 8%,#0c3045 0%,var(--bg2) 48%,var(--bg1) 100%) fixed}
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) calc(74px + env(safe-area-inset-bottom)) env(safe-area-inset-left)}
 button,select,input{font:inherit;color:inherit}
-.topbar{position:sticky;top:0;z-index:20;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:rgba(6,19,28,.78);border-bottom:1px solid var(--border)}
-.topbar-in{max-width:960px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:10px}
+:focus-visible{outline:2px solid var(--aqua);outline-offset:2px}
+.topbar{position:sticky;top:0;z-index:20;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);background:rgba(4,13,21,.82);border-bottom:1px solid var(--border)}
+.topbar-in{max-width:1240px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:10px}
 .brand{font-size:19px;font-weight:700;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .spacer{flex:1}
 .nav-top{display:none;gap:6px}
-.nav-btn{border:1px solid transparent;background:transparent;color:var(--muted);padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
-.nav-btn.act{background:rgba(79,227,235,.16);border-color:rgba(79,227,235,.4);color:var(--fg)}
+.nav-btn{border:1px solid transparent;background:transparent;color:var(--muted);padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .15s,border-color .15s,color .15s}
+.nav-btn:hover{color:var(--fg);background:rgba(255,255,255,.06)}
+.nav-btn.act{background:rgba(79,227,235,.18);border-color:rgba(79,227,235,.48);color:var(--fg)}
 .status-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid var(--border);font-size:12px;font-weight:600;white-space:nowrap}
 .dot{width:8px;height:8px;border-radius:50%}
-.wrap{max-width:720px;margin:0 auto;padding:12px 16px 24px}
-.banner{background:rgba(229,72,77,.18);border:1px solid rgba(229,72,77,.45);border-radius:16px;padding:12px 14px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px}
+.wrap{max-width:740px;margin:0 auto;padding:12px 16px 24px}
+.split-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
+.split-pane{min-inline-size:0}
+.banner{background:rgba(229,72,77,.18);border:1px solid rgba(229,72,77,.48);border-radius:16px;padding:12px 14px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px}
+.fault-banner{width:100%;text-align:left;background:linear-gradient(135deg,rgba(239,68,68,.22),rgba(145,32,42,.26));border:1px solid rgba(248,113,113,.55);border-radius:18px;padding:12px 14px;margin-bottom:12px;display:flex;align-items:center;gap:12px;cursor:pointer;color:var(--fg);box-shadow:0 8px 22px rgba(239,68,68,.16)}
+.fault-ico{width:34px;height:34px;border-radius:50%;background:rgba(239,68,68,.24);color:#fca5a5;display:inline-flex;align-items:center;justify-content:center;flex:none}
 .sec{font-size:12px;font-weight:700;letter-spacing:1.2px;color:var(--muted);text-transform:uppercase;padding:22px 4px 10px}
-.card{background:var(--card);border:1px solid var(--border);border-radius:20px;overflow:hidden;backdrop-filter:blur(10px)}
-.climate{border-radius:28px;padding:18px 20px 22px;color:#fff;box-shadow:0 16px 40px rgba(0,0,0,.35);transition:background .4s ease}
+.card{background:var(--card);border:1px solid var(--border);border-radius:20px;overflow:clip;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 10px 26px rgba(0,0,0,.32)}
+.climate{border-radius:28px;padding:18px 20px 22px;color:#fff;border:1px solid rgba(79,227,235,.26);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 18px 42px rgba(0,0,0,.38);transition:background .4s ease}
 .c-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.2);font-size:12px;font-weight:600}
 .logo-wrap{display:flex;flex-direction:column;align-items:flex-end;min-width:0}
 .logo-lbl{font-size:11px;color:rgba(255,255,255,.9);font-weight:500;margin-top:2px;text-align:right}
-.dial-box{position:relative;max-width:296px;margin:8px auto 0;aspect-ratio:1.15;touch-action:none;user-select:none}
+.dial-box{position:relative;max-width:324px;margin:8px auto 0;aspect-ratio:1.15;touch-action:none;user-select:none}
 .dial-svg{width:100%;height:100%;display:block;overflow:visible}
 .dial-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:22px 42px 48px;pointer-events:none}
 .dial-center.plain{padding:44px}
-.temp-big{font-size:clamp(42px,11vw,62px);font-weight:300;line-height:1;letter-spacing:-1px}
-.temp-sub{font-size:13px;color:rgba(255,255,255,.8);margin-top:4px}
-.dial-min,.dial-max{position:absolute;bottom:4px;font-size:11px;color:rgba(255,255,255,.75);pointer-events:none}
+.temp-big{font-size:clamp(44px,11vw,64px);font-weight:300;line-height:1;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.temp-sub{font-size:13px;color:rgba(255,255,255,.85);margin-top:4px}
+.dial-min,.dial-max{position:absolute;bottom:4px;font-size:11.5px;color:rgba(255,255,255,.78);pointer-events:none}
 .dial-min{left:14%}.dial-max{right:14%}
-.salt-pill{position:absolute;left:50%;bottom:18%;transform:translateX(-50%);display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.24);font-size:11.5px;font-weight:500;white-space:nowrap;cursor:pointer;backdrop-filter:blur(8px)}
+.salt-pill{position:absolute;left:50%;bottom:18%;transform:translateX(-50%);display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(0,0,0,.32);border:1px solid rgba(255,255,255,.24);font-size:11.5px;font-weight:500;white-space:nowrap;cursor:pointer;backdrop-filter:blur(8px)}
 .salt-dot{width:7px;height:7px;border-radius:50%;flex:none}
 .salt-div{width:1px;height:10px;background:rgba(255,255,255,.28)}
 .boost-pill{position:absolute;left:50%;bottom:2px;transform:translateX(-50%);display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;background:rgba(56,217,245,.26);border:1px solid rgba(124,235,255,.78);color:#d8f8ff;font-size:10.5px;font-weight:700;white-space:nowrap;cursor:pointer}
 .stepper{max-width:360px;margin:8px auto 0;display:flex;align-items:center;justify-content:space-between}
-.rnd{width:54px;height:54px;border-radius:50%;border:none;background:rgba(255,255,255,.22);color:#fff;font-size:26px;font-weight:400;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.rnd{width:54px;height:54px;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.2);color:#fff;font-size:26px;font-weight:400;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background .15s}
+.rnd:hover:not(:disabled){background:rgba(255,255,255,.28)}
 .rnd:disabled{opacity:.38;cursor:default}
-.set-val{font-size:28px;font-weight:600;line-height:1.1;text-align:center}
-.set-lbl{font-size:12px;color:rgba(255,255,255,.8);text-align:center;margin-top:2px}
+.set-val{font-size:28px;font-weight:600;line-height:1.1;text-align:center;font-variant-numeric:tabular-nums}
+.set-lbl{font-size:12px;color:rgba(255,255,255,.82);text-align:center;margin-top:2px}
 .presets{max-width:360px;margin:14px auto 0;display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.preset{position:relative;overflow:hidden;border-radius:18px;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.16);color:#fff;padding:10px 11px;text-align:left;cursor:pointer;display:flex;align-items:center;gap:8px}
+.preset{position:relative;overflow:clip;border-radius:18px;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.15);color:#fff;padding:10px 11px;text-align:left;cursor:pointer;display:flex;align-items:center;gap:8px;transition:background .15s}
+.preset:hover:not(:disabled){background:rgba(255,255,255,.22)}
 .preset.act{background:rgba(255,255,255,.96);border-color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.22)}
 .preset:disabled{opacity:.5;cursor:default}
 .p-ico{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:none;background:rgba(255,255,255,.2)}
@@ -60,12 +68,13 @@ button,select,input{font:inherit;color:inherit}
 .p-s{font-size:11.5px;font-weight:500;opacity:.88;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
 .p-bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(0,0,0,.1)}
 .p-fill{height:100%;transition:width .4s ease}
-.seg{max-width:360px;margin:14px auto 0;display:flex;border:1px solid rgba(255,255,255,.5);border-radius:999px;overflow:hidden}
-.seg button{flex:1;border:none;background:transparent;color:#fff;padding:8px 10px;font-size:13px;font-weight:600;cursor:pointer;border-right:1px solid rgba(255,255,255,.35)}
-.seg button:last-child{border-right:none}
-.seg button.act{background:#fff;color:#0e4f63}
+.c-seg{max-width:360px;margin:14px auto 0;display:flex;border:1px solid rgba(255,255,255,.5);border-radius:999px;overflow:clip}
+.c-seg button{flex:1;border:none;background:transparent;color:#fff;padding:8px 10px;font-size:13px;font-weight:600;cursor:pointer;border-right:1px solid rgba(255,255,255,.35)}
+.c-seg button:last-child{border-right:none}
+.c-seg button.act{background:#fff;color:#0e4f63}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.big-tile{height:132px;border-radius:24px;padding:16px;border:1px solid var(--border);background:var(--card);display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;text-align:left;transition:transform .12s,box-shadow .2s}
+.big-tile{height:132px;border-radius:24px;padding:16px;border:1px solid var(--border);background:var(--card);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;text-align:left;transition:transform .12s,box-shadow .2s,border-color .2s}
+.big-tile:hover{border-color:rgba(255,255,255,.26)}
 .big-tile:active{transform:scale(.98)}
 .big-top{display:flex;align-items:center;justify-content:space-between}
 .ico-badge{width:36px;height:36px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:none}
@@ -112,25 +121,36 @@ button,select,input{font:inherit;color:inherit}
 .mc-sub{font-size:11px;color:var(--muted);margin-top:1px}
 .mc-badge{font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px}
 .mc-val{font-size:14px;font-weight:700}
-.mc-tabs{display:flex;gap:6px;margin-top:8px;overflow-x:auto}
-.mc-tab{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:var(--muted);border-radius:999px;padding:3px 10px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap}
+.mc-tabs{display:flex;flex-wrap:wrap;flex-wrap:balance;gap:6px;margin-top:8px}
+.mc-tab{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:var(--muted);border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap}
 .mc-tab.act{font-weight:700}
 .mc-svg{width:100%;height:54px;display:block;margin-top:8px}
 .mc-ax{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:3px}
 .mc-ft{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px}
 .seg{display:flex;gap:4px;padding:4px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid var(--border);margin-bottom:14px}
-.seg button{flex:1;border:1px solid transparent;background:transparent;color:var(--muted);padding:8px 10px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+.seg button{flex:1;min-inline-size:0;border:1px solid transparent;background:transparent;color:var(--muted);padding:8px 8px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
 .seg button.act{background:rgba(79,227,235,.18);border-color:rgba(79,227,235,.55);color:var(--aqua);font-weight:700}
 .kpi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
 .kpi{padding:10px 12px}
-.kpi-l{font-size:11px;color:var(--muted)}
+.kpi-l{font-size:11.5px;color:var(--muted)}
 .kpi-v{font-size:18px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
-.kpi-s{font-size:11px;color:var(--muted);margin-top:2px}
+.kpi-s{font-size:11.5px;color:var(--muted);margin-top:2px}
 .hist-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:10px}
 .hist-grid .mc{margin-top:0}
 .mc-tt{position:fixed;z-index:60;display:none;pointer-events:none;background:#102634;border:1px solid var(--border);border-radius:10px;padding:6px 10px;font-size:11.5px;box-shadow:0 10px 26px rgba(0,0,0,.45)}
+.ev-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px 4px}
+.ev-ttl{font-size:11.5px;font-weight:700;letter-spacing:1.1px;color:var(--muted);text-transform:uppercase}
+.ev-link{border:none;background:transparent;color:var(--aqua);font-size:12.5px;font-weight:700;cursor:pointer;padding:2px 4px}
+.ev-row{display:flex;align-items:flex-start;gap:11px;padding:11px 14px;border-top:1px solid rgba(255,255,255,.07)}
+.ev-row:first-child{border-top:none}
+.ev-ico{width:30px;height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:none;margin-top:1px}
+.ev-badge{font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.ev-list{max-block-size:480px;overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior:contain}
+.ev-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+@media(forced-colors:active){.card,.big-tile,.fault-banner,.ev-badge,.nav-btn.act,.seg button.act{border:1px solid ButtonText;forced-color-adjust:none}}
 @media(min-width:640px){.kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.hist-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(min-width:640px){body{padding-bottom:24px}.bbar{display:none}.nav-top{display:flex}.grid-wide{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:960px){.wrap{max-width:1240px}.split-wrap{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}.split-wrap .grid-wide{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -160,6 +180,8 @@ const entities = {};
 let spaTitle = "IQ2020 Spa";
 let connState = "connecting";
 let activeTab = "Comfort";
+let leftTab = "Settings";
+let wasSplit = false;
 let pendingTargetC = null;
 let targetDebounce = null;
 let targetClearTimer = null;
@@ -270,6 +292,9 @@ function iconSvg(kind, size=18) {
     case "sun": return `<svg ${s}><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`;
     case "clock": return `<svg ${s}><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
     case "restart": return `<svg ${s}><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`;
+    case "warn": return `<svg ${s}><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`;
+    case "err": return `<svg ${s}><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>`;
+    case "event": return `<svg ${s}><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>`;
     default: return `<svg ${s}><path d="M12 20v-6m0-4V4m-6 16v-2m0-4V4m12 16v-8m0-4V4"/></svg>`;
   }
 }
@@ -430,6 +455,9 @@ function groupEntities() {
     histSalt: hist("history_salt"), histSaltD: hist("history_salt_daily"), histSaltM: hist("history_salt_monthly"),
     histHeatD: hist("history_heater_daily"), histHeatM: hist("history_heater_monthly"),
     histHeap: hist("history_free_heap"),
+    histEvents: hist("history_events"),
+    saltError: saltSensors.find(e => oid(e) === "salt_error_code"),
+    busConn: all.find(e => e.domain === "binary_sensor" && (oid(e) === "spa_bus_connected" || oid(e) === "connected")),
     saltSensors, saltStatus, saltControls, saltButtons,
     saltLevel: saltSensors.find(e => oid(e) === "salt_level" || oid(e) === "salt_content"),
     saltPower: saltControls.find(e => e.domain === "number" && (oid(e).includes("power") || oid(e).includes("output"))) || saltControls.find(e => e.domain === "number"),
@@ -454,13 +482,41 @@ function sendClimateTarget(cl, dispVal, isF, immediate=false) {
   else targetDebounce = setTimeout(fire, 700);
 }
 
+function isSplit() {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(min-width: 960px)").matches;
+}
+function selectNavTab(id) {
+  blurActiveTimeInput();
+  if (isSplit()) {
+    if (id !== "Comfort") leftTab = id;
+  } else {
+    activeTab = id;
+    if (id !== "Comfort") leftTab = id;
+  }
+  render();
+}
+function openEvents(filter="all") {
+  blurActiveTimeInput();
+  settingsSubTab = "events";
+  eventFilter = filter;
+  leftTab = "Settings";
+  if (!isSplit()) activeTab = "Settings";
+  render();
+}
 function renderNav(hasSalt) {
-  const visibleTabs = TABS.filter(t => t.id !== "Salt" || hasSalt);
-  if (!visibleTabs.some(t => t.id === activeTab)) activeTab = "Comfort";
-  const mk = (t, cl) => `<button type="button" class="${t.id===activeTab?"act":""}" data-tab="${t.id}">${iconSvg(t.icon, cl?20:16)}<span>${t.id}</span></button>`;
-  document.getElementById("navTop").innerHTML = visibleTabs.map(t => `<button type="button" class="nav-btn ${t.id===activeTab?"act":""}" data-tab="${t.id}">${iconSvg(t.icon,15)}<span>${t.id}</span></button>`).join("");
+  const split = isSplit();
+  if (wasSplit && !split) activeTab = "Comfort";
+  wasSplit = split;
+  const visibleTabs = TABS.filter(t => (t.id !== "Salt" || hasSalt) && (!split || t.id !== "Comfort"));
+  if (!visibleTabs.some(t => t.id === (split ? leftTab : activeTab))) {
+    if (split) leftTab = "Settings";
+    else activeTab = "Comfort";
+  }
+  const sel = split ? leftTab : activeTab;
+  const mk = (t, cl) => `<button type="button" class="${t.id===sel?"act":""}" data-tab="${t.id}">${iconSvg(t.icon, cl?20:16)}<span>${t.id}</span></button>`;
+  document.getElementById("navTop").innerHTML = visibleTabs.map(t => `<button type="button" class="nav-btn ${t.id===sel?"act":""}" data-tab="${t.id}">${iconSvg(t.icon,15)}<span>${t.id}</span></button>`).join("");
   document.getElementById("navBot").innerHTML = visibleTabs.map(t => mk(t, true)).join("");
-  document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { blurActiveTimeInput(); activeTab = b.dataset.tab; render(); });
+  document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => selectNavTab(b.dataset.tab));
 }
 
 function renderClimate(cl, g, isF) {
@@ -598,8 +654,8 @@ function renderClimate(cl, g, isF) {
         <span class="p-txt"><div class="p-t">Vacation</div><div class="p-s">${vacAct?"On · ":""}${fmt(vacTgt,dec)}${unit}</div></span>
       </button>
     </div>
-    ${modes.length>1 ? `<div class="seg">${modes.map(m => `<button type="button" class="${String(cl.mode||"").toUpperCase()===String(m).toUpperCase()?"act":""}" data-mode="${esc(m)}">${modeMap[String(m).toUpperCase()]||m}</button>`).join("")}</div>` : ""}
-    ${(presets.length>0 && String(cl.mode||"").toUpperCase()!=="COOL") ? `<div class="seg">${presets.map(p => `<button type="button" class="${String(cl.preset||"").toUpperCase()===String(p).toUpperCase()?"act":""}" data-preset="${esc(p)}">${presetMap[String(p).toUpperCase()]||p}</button>`).join("")}</div>` : ""}
+    ${modes.length>1 ? `<div class="c-seg">${modes.map(m => `<button type="button" class="${String(cl.mode||"").toUpperCase()===String(m).toUpperCase()?"act":""}" data-mode="${esc(m)}">${modeMap[String(m).toUpperCase()]||m}</button>`).join("")}</div>` : ""}
+    ${(presets.length>0 && String(cl.mode||"").toUpperCase()!=="COOL") ? `<div class="c-seg">${presets.map(p => `<button type="button" class="${String(cl.preset||"").toUpperCase()===String(p).toUpperCase()?"act":""}" data-preset="${esc(p)}">${presetMap[String(p).toUpperCase()]||p}</button>`).join("")}</div>` : ""}
   </section>`;
 }
 
@@ -710,7 +766,7 @@ function renderGenericRow(e) {
 }
 
 const chartRanges = {};
-let settingsSubTab = "general", historyTf = "31d";
+let settingsSubTab = "general", historyTf = "31d", eventFilter = "all";
 const _tipData = {};
 const _MC_MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 
@@ -978,30 +1034,141 @@ function renderSettingsHistory(g, isF) {
   return `${pills}${kpis}${cards}`;
 }
 
-function render() {
-  const dot = document.getElementById("connDot"), ctxt = document.getElementById("connTxt");
-  dot.style.background = connState === "online" ? "#22c55e" : (connState === "offline" ? "#ef4444" : "#f59e0b");
-  ctxt.textContent = connState === "online" ? "Online" : (connState === "offline" ? "Offline" : "Connecting");
-  document.getElementById("spaName").textContent = spaTitle;
-
-  const appEl = document.getElementById("app"), actEl = document.activeElement;
-  if (actEl && appEl && appEl.contains(actEl) && actEl.tagName === "INPUT" && actEl.type === "time") {
-    pendingRenderAfterEdit = true;
-    return;
+function _logoFaultDesc(code) {
+  return {3:"Ready light flashing",4:"Power light flashing",5:"Power & Ready flashing",6:"Power & Ready alternating",7:"Power & Ready salt error"}[code] || `Status code ${code}`;
+}
+function _resetReasonDesc(code) {
+  return {1:"Power-on reset",3:"Software / OTA reboot",4:"Panic / Crash reset",5:"Interrupt watchdog reset",6:"Task watchdog reset",7:"Watchdog reset",9:"Brownout reset"}[code] || `Reset code ${code}`;
+}
+function parseEvents(raw) {
+  const s = String(raw || "").trim();
+  if (!s.startsWith("ev1:")) return [];
+  const body = s.slice(4).trim();
+  if (!body) return [];
+  const out = [];
+  for (const tok of body.split(",")) {
+    const t = tok.trim();
+    const m = /^([0-9a-z]+)([A-Z])(\d*)(?:\.(\d+))?$/.exec(t);
+    if (!m) continue;
+    const epoch = parseInt(m[1], 36);
+    if (!Number.isFinite(epoch) || epoch < 0) continue;
+    const kind = m[2], code = m[3] ? parseInt(m[3], 10) : 0, extra = m[4] ? parseInt(m[4], 10) : 0;
+    const ts = epoch > 0 ? new Date(epoch * 1000) : null;
+    let title = "", detail = "", cat = "system", sev = "info", faultLike = false;
+    if (kind === "A") { title = "Auto-Clean started"; detail = `Scheduled ${formatTime12(extra)}`; cat = "clean"; sev = "info"; }
+    else if (kind === "S") { title = "Auto-Clean skipped"; const r = code === 1 ? "Jets 1 active" : (code === 2 ? "Clean Cycle already running" : `Busy (${code})`); detail = `${r} at ${formatTime12(extra)}`; cat = "clean"; sev = "warning"; }
+    else if (kind === "C") { title = "Clean Cycle started"; detail = "Manual or external trigger"; cat = "clean"; sev = "info"; }
+    else if (kind === "E") { title = "Clean Cycle ended"; detail = "Completed cycle"; cat = "clean"; sev = "neutral"; }
+    else if (kind === "F") { title = `Salt fault · Code ${code}`; detail = "Reported by salt system"; cat = "fault"; sev = "fault"; faultLike = true; }
+    else if (kind === "K") { title = "Salt fault cleared"; detail = code > 0 ? `Previous Code ${code} resolved` : "Returned to normal"; cat = "fault"; sev = "resolved"; }
+    else if (kind === "L") { title = "Spa status fault"; detail = _logoFaultDesc(code); cat = "fault"; sev = "fault"; faultLike = true; }
+    else if (kind === "N") { title = "Spa status cleared"; detail = code > 0 ? `${_logoFaultDesc(code)} resolved` : "Returned to normal"; cat = "fault"; sev = "resolved"; }
+    else if (kind === "D") { title = "Spa bus disconnected"; detail = "No RS485 response from controller"; cat = "fault"; sev = "fault"; faultLike = true; }
+    else if (kind === "R") { title = "Spa bus reconnected"; detail = "RS485 communication restored"; cat = "fault"; sev = "resolved"; }
+    else if (kind === "B") { faultLike = [4,5,6,7,9].includes(code); title = "Controller rebooted"; detail = _resetReasonDesc(code); cat = "system"; sev = faultLike ? "fault" : "warning"; }
+    else continue;
+    out.push({ ts, epoch, kind, code, extra, title, detail, cat, sev, faultLike });
   }
-  pendingRenderAfterEdit = false;
-  if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
+  return out;
+}
+function fmtEventRel(ts) {
+  if (!ts) return "Pending NTP";
+  const mins = Math.floor((Date.now() - ts.getTime()) / 60000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days === 1) return "Yesterday";
+  if (days < 7) return `${days}d ago`;
+  return ts.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+function fmtEventAbs(ts) {
+  if (!ts) return "Unsynced time";
+  return `${ts.toLocaleDateString([], { month: "short", day: "numeric" })}, ${ts.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+}
+function sevStyle(sev) {
+  switch (sev) {
+    case "fault": return { icon: "err", color: "#ef4444", label: "Fault" };
+    case "warning": return { icon: "warn", color: "#f59e0b", label: "Notice" };
+    case "resolved": return { icon: "check", color: "#22c55e", label: "Cleared" };
+    case "info": return { icon: "clean", color: "#4fe3eb", label: "Clean" };
+    default: return { icon: "check", color: "#94a3b8", label: "Clean" };
+  }
+}
+function renderComfortRecentEvents(events) {
+  if (!events.length) {
+    return `<div class="card"><div class="ev-row" style="align-items:center">
+      <span style="color:#22c55e;display:inline-flex">${iconSvg("check",18)}</span>
+      <div class="row-main" style="font-size:13px;color:var(--muted)">All clear · No faults or Auto-Clean events</div>
+      <button type="button" class="ev-link" data-open-events="all">History →</button>
+    </div></div>`;
+  }
+  const rows = events.slice(0, 3).map(e => {
+    const s = sevStyle(e.sev);
+    return `<div class="ev-row" style="align-items:center;padding:9px 14px">
+      <span style="color:${s.color};display:inline-flex">${iconSvg(s.icon,16)}</span>
+      <div class="row-main"><div class="row-t" style="font-size:13.5px">${esc(e.title)}</div><div class="row-s">${esc(e.detail)}</div></div>
+      <span style="font-size:11.5px;color:var(--muted);flex:none">${esc(fmtEventRel(e.ts))}</span>
+    </div>`;
+  }).join("");
+  return `<div class="card">
+    <div class="ev-hd"><span class="ev-ttl">Recent events</span><button type="button" class="ev-link" data-open-events="all">View all →</button></div>
+    ${rows}
+  </div>`;
+}
+function renderSettingsEvents(g) {
+  if (!g.histEvents) {
+    return `<div class="card"><div class="row"><span style="color:var(--muted)">${iconSvg("event",18)}</span><div class="row-main"><div class="row-s">On-device event logging requires the updated IQ2020 ESP32 firmware.</div></div></div></div>`;
+  }
+  const events = parseEvents(g.histEvents.state);
+  const fOpts = [["all","All"],["fault","Faults"],["clean","Clean"],["system","System"]];
+  const filtered = events.filter(e => eventFilter === "all" || (eventFilter === "fault" ? e.faultLike : e.cat === eventFilter));
+  const pills = `<div class="ev-toolbar"><div class="mc-tabs" style="margin-top:0">${fOpts.map(([k, lbl]) => {
+    const act = k === eventFilter;
+    const st = act ? ` style="background:rgba(79,227,235,.22);border-color:rgba(79,227,235,.7);color:var(--aqua)"` : "";
+    return `<button type="button" class="mc-tab${act?" act":""}" data-eflt="${k}"${st}>${lbl}</button>`;
+  }).join("")}</div><span style="font-size:11.5px;color:var(--muted)">${filtered.length} shown</span></div>`;
+  if (!filtered.length) {
+    return `${pills}<div class="card" style="padding:24px 16px;text-align:center;color:var(--muted)">${iconSvg("check",24)}<div style="margin-top:8px;font-size:13.5px">${eventFilter==="all"?"No fault or Auto-Clean events recorded yet.":"No matching events recorded."}</div></div>`;
+  }
+  const rows = filtered.map(e => {
+    const s = sevStyle(e.sev);
+    return `<div class="ev-row">
+      <span class="ev-ico" style="background:${s.color}24;color:${s.color};border:1px solid ${s.color}66">${iconSvg(s.icon,16)}</span>
+      <div class="row-main">
+        <div style="display:flex;align-items:center;gap:8px;justify-content:space-between">
+          <div class="row-t">${esc(e.title)}</div>
+          <span class="ev-badge" style="color:${s.color};background:${s.color}1e">${s.label}</span>
+        </div>
+        <div class="row-s">${esc(e.detail)}</div>
+        <div class="row-s" style="margin-top:3px">${esc(fmtEventAbs(e.ts))} · ${esc(fmtEventRel(e.ts))}</div>
+      </div>
+    </div>`;
+  }).join("");
+  return `${pills}<div class="card ev-list">${rows}</div>`;
+}
 
-  const g = groupEntities();
-  renderNav(g.hasSalt);
-  const all = Object.values(entities);
-  const isF = all.some(e => e.domain === "sensor" && e.uom === "°F");
+function renderTabBody(tab, g, isF) {
   let html = "";
-  if (connState !== "online") {
-    html += `<div class="banner"><span>${connState==="offline"?"Not connected to hot tub":"Connecting to live updates…"}</span><button type="button" class="btn-out" id="retryBtn">Retry</button></div>`;
-  }
-
-  if (activeTab === "Comfort") {
+  if (tab === "Comfort") {
+    let activeFault = null;
+    const saltErrV = g.saltError ? num(g.saltError.value) : NaN;
+    const logoSt = g.logoLight ? parseLogoState(g.logoLight) : 0;
+    if (!Number.isNaN(saltErrV) && Math.round(saltErrV) > 0) {
+      activeFault = { title: `Salt Fault · Error Code ${Math.round(saltErrV)}`, sub: "Check salt cartridge & connections" };
+    } else if (logoSt >= 3) {
+      activeFault = { title: "Spa Status Fault", sub: g.logoLight.state || _logoFaultDesc(logoSt) };
+    } else if (g.busConn && g.busConn.value === false) {
+      activeFault = { title: "Spa Bus Disconnected", sub: "No RS485 response from controller" };
+    }
+    if (activeFault) {
+      html += `<button type="button" class="fault-banner" data-open-events="fault">
+        <span class="fault-ico">${iconSvg("warn",18)}</span>
+        <div class="row-main"><div class="row-t" style="color:#fecaca;font-weight:700">${esc(activeFault.title)}</div><div class="row-s" style="color:#fca5a5">${esc(activeFault.sub)}</div></div>
+        <span style="font-size:12.5px;font-weight:700;color:#fff;flex:none">Inspect →</span>
+      </button>`;
+    }
     html += g.climates.map(c => renderClimate(c, g, isF)).join("");
     if (g.fans.length || g.lights.length) {
       html += `<div class="sec">${g.fans.length&&g.lights.length?"Jets & Lights":(g.fans.length?"Jets":"Lights")}</div>`;
@@ -1015,14 +1182,17 @@ function render() {
       html += g.saltAdj.map(e => e.domain === "number" ? renderNumberRow(e, true) : `<div class="card" style="margin-bottom:12px">${renderGenericRow(e)}</div>`).join("");
       html += `<div class="grid grid-wide">${[...g.saltSwitches, ...g.switches].map(e => renderBigTile(e, false, oid(e) === "clean_cycle" ? cleanSub : "")).join("")}</div>`;
     }
+    if (g.histEvents) {
+      html += `<div class="sec">Recent events</div>${renderComfortRecentEvents(parseEvents(g.histEvents.state))}`;
+    }
     if (g.comfort.length || g.histWater || g.histWaterD || g.histWaterM) html += `<div class="sec">Water</div>${g.comfort.length ? renderSensors(g.comfort) : ""}${renderTabbedMicrochart("water", avgTabsFor(g.histWater, g.histWaterD, g.histWaterM), { title: "Water temperature", icon: "thermo", accent: "#FF8A4C", unit: isF ? "°F" : "°C", decimals: 1 })}`;
-  } else if (activeTab === "Power") {
+  } else if (tab === "Power") {
     const hasP = g.power.length || g.histPower || g.histPowerD || g.histPowerM || g.histEnergy || g.histEnergyM;
     html += hasP ? `<div class="sec">Power</div>${renderTabbedMicrochart("power", avgTabsFor(g.histPower, g.histPowerD, g.histPowerM), { title: "Total power draw", icon: "bolt", accent: "#E8A317", unit: "W" })}${renderTabbedMicrochart("energy", totalTabsFor(g.histEnergy, g.histEnergyM), { title: "Energy consumption", icon: "bolt", accent: "#4FE3EA", unit: "kWh", decimals: 1, bars: true, showTotal: true })}${g.power.length ? `<div style="margin-top:10px">${renderSensors(g.power)}</div>` : ""}` : `<div style="text-align:center;padding:48px;color:var(--muted)">No power readings configured.</div>`;
-  } else if (activeTab === "Usage") {
+  } else if (tab === "Usage") {
     const hasU = g.usage.length || g.histHeatD || g.histHeatM;
     html += hasU ? `<div class="sec">Runtime & timers</div>${renderTabbedMicrochart("heater", totalTabsFor(g.histHeatD, g.histHeatM), { title: "Heater runtime", icon: "flame", accent: "#FF8A4C", unit: "h", decimals: 1, bars: true, showTotal: true })}${g.usage.length ? `<div style="margin-top:10px">${renderSensors(g.usage)}</div>` : ""}` : `<div style="text-align:center;padding:48px;color:var(--muted)">No runtime counters configured.</div>`;
-  } else if (activeTab === "Salt") {
+  } else if (tab === "Salt") {
     const others = g.saltSensors.filter(e => e !== g.saltLevel);
     if (g.saltLevel) html += renderSaltGauge(g.saltLevel, g.saltStatus);
     else if (g.saltStatus.length) html += `<div class="card">${g.saltStatus.map(renderStatusRow).join("")}</div>`;
@@ -1032,19 +1202,22 @@ function render() {
     if (others.length) html += `<div class="sec">Cartridge & generator</div>${renderSensors(others)}`;
     if (g.saltControls.length) html += `<div class="sec">Controls</div><div class="card">${g.saltControls.map(renderGenericRow).join("")}</div>`;
     if (g.saltButtons.length) html += `<div class="sec">Maintenance</div><div class="card">${g.saltButtons.map(renderGenericRow).join("")}</div>`;
-  } else if (activeTab === "Settings") {
+  } else if (tab === "Settings") {
     html += `<div class="seg">
       <button type="button" data-stab="general" class="${settingsSubTab==="general"?"act":""}">${iconSvg("tune",15)}<span>General</span></button>
       <button type="button" data-stab="history" class="${settingsSubTab==="history"?"act":""}">${iconSvg("bolt",15)}<span>History</span></button>
+      <button type="button" data-stab="events" class="${settingsSubTab==="events"?"act":""}">${iconSvg("event",15)}<span>Events</span></button>
     </div>`;
     if (settingsSubTab === "history") {
       html += renderSettingsHistory(g, isF);
+    } else if (settingsSubTab === "events") {
+      html += renderSettingsEvents(g);
     } else {
       if (g.heatUpNum || g.vacNum) {
         html += `<div class="sec">Temperature presets</div><div class="card">`;
         for (const [e, title, icon, color] of [[g.heatUpNum,"Heat Up temperature","flame","#F0643C"],[g.vacNum,"Vacation temperature","plane","#1FA2B4"]]) {
           if (!e) continue;
-          const v = num(e.value), min = num(e.min_value)||79, max = num(e.max_value)||104, stp = num(e.step)||1, dis = connState !== "online" ? "disabled" : "";
+          const v = num(e.value), min = num(e.min_value)||79, max = num(e.max_value)||104, dis = connState !== "online" ? "disabled" : "";
           html += `<div class="row">
             <span class="ico-badge" style="background:${color}24;color:${color};width:32px;height:32px">${iconSvg(icon,16)}</span>
             <div class="row-main"><div class="row-t">${title}</div><div class="row-s">Synced on hot tub</div></div>
@@ -1101,6 +1274,40 @@ function render() {
       }
     }
   }
+  return html;
+}
+
+function render() {
+  const dot = document.getElementById("connDot"), ctxt = document.getElementById("connTxt");
+  dot.style.background = connState === "online" ? "#22c55e" : (connState === "offline" ? "#ef4444" : "#f59e0b");
+  dot.style.boxShadow = connState === "online" ? "0 0 8px #22c55e" : "none";
+  ctxt.textContent = connState === "online" ? "Online" : (connState === "offline" ? "Offline" : "Connecting");
+  document.getElementById("spaName").textContent = spaTitle;
+
+  const appEl = document.getElementById("app"), actEl = document.activeElement;
+  if (actEl && appEl && appEl.contains(actEl) && actEl.tagName === "INPUT" && actEl.type === "time") {
+    pendingRenderAfterEdit = true;
+    return;
+  }
+  pendingRenderAfterEdit = false;
+  if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
+
+  const g = groupEntities();
+  renderNav(g.hasSalt);
+  const all = Object.values(entities);
+  const isF = all.some(e => e.domain === "sensor" && e.uom === "°F");
+  let html = "";
+  if (connState !== "online") {
+    html += `<div class="banner"><span>${connState==="offline"?"Not connected to hot tub":"Connecting to live updates…"}</span><button type="button" class="btn-out" id="retryBtn">Retry</button></div>`;
+  }
+  if (isSplit()) {
+    html += `<div class="split-wrap">
+      <div class="split-pane">${renderTabBody(leftTab, g, isF)}</div>
+      <div class="split-pane">${renderTabBody("Comfort", g, isF)}</div>
+    </div>`;
+  } else {
+    html += renderTabBody(activeTab, g, isF);
+  }
 
   document.getElementById("app").innerHTML = html;
   bindHandlers(g);
@@ -1110,8 +1317,9 @@ function bindHandlers(g) {
   const rbtn = document.getElementById("retryBtn");
   if (rbtn) rbtn.onclick = connectSse;
   const ds = document.getElementById("dialSaltBtn"), db = document.getElementById("dialBoostBtn");
-  if (ds) ds.onclick = ev => { ev.stopPropagation(); activeTab = "Salt"; render(); };
-  if (db) db.onclick = ev => { ev.stopPropagation(); activeTab = "Salt"; render(); };
+  if (ds) ds.onclick = ev => { ev.stopPropagation(); selectNavTab("Salt"); };
+  if (db) db.onclick = ev => { ev.stopPropagation(); selectNavTab("Salt"); };
+  document.querySelectorAll("[data-open-events]").forEach(b => b.onclick = () => openEvents(b.dataset.openEvents || "all"));
 
   const dial = document.getElementById("dialBox"), cl = g.climates[0];
   if (dial && cl && connState === "online") {
@@ -1156,6 +1364,10 @@ function bindHandlers(g) {
   });
   document.querySelectorAll("[data-htf]").forEach(b => b.onclick = () => {
     historyTf = b.dataset.htf;
+    render();
+  });
+  document.querySelectorAll("[data-eflt]").forEach(b => b.onclick = () => {
+    eventFilter = b.dataset.eflt;
     render();
   });
   const tip = document.getElementById("mcTip"), tipL = document.getElementById("mcTipLbl"), tipV = document.getElementById("mcTipVal");
@@ -1316,6 +1528,7 @@ if (typeof document.addEventListener === "function") {
 }
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.addEventListener("blur", onPointerUp);
+  window.addEventListener("resize", scheduleRender);
 }
 function connectSse() {
   if (es) es.close();
@@ -1360,7 +1573,7 @@ setInterval(() => {
     }
   }
 }, 250);
-setInterval(() => { if (activeTab === "Comfort") scheduleRender(); }, 30000);
+setInterval(() => { if (activeTab === "Comfort" || isSplit()) scheduleRender(); }, 30000);
 
 render();
 connectSse();

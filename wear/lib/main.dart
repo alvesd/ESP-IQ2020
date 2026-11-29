@@ -476,8 +476,82 @@ class _WearSpaScreenState extends State<WearSpaScreen> with WidgetsBindingObserv
             bars: true,
             showTotal: true,
           ),
+        if (snap.recentEvents.isNotEmpty) _RecentEventsCard(events: snap.recentEvents),
       ],
     );
+  }
+}
+
+class _RecentEventsCard extends StatelessWidget {
+  final List<WatchEvent> events;
+  const _RecentEventsCard({required this.events});
+
+  Color _dotColor(String severity) => switch (severity) {
+        'fault' => const Color(0xFFEF4444),
+        'warning' => const Color(0xFFF59E0B),
+        'resolved' => const Color(0xFF22C55E),
+        'info' => SpaColors.aqua,
+        _ => const Color(0xFF94A3B8),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return Container(
+      margin: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
+      decoration: BoxDecoration(
+        color: SpaColors.glass,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: SpaColors.glassBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Recent Events', style: theme.textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          for (final e in events)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(color: _dotColor(e.severity), shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      e.title,
+                      style: theme.textTheme.labelSmall?.copyWith(fontSize: 10.5),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (e.ts > 0) ...[
+                    const SizedBox(width: 4),
+                    Text(
+                      _shortRelTime(e.ts),
+                      style: theme.textTheme.labelSmall?.copyWith(fontSize: 9.5, color: muted),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _shortRelTime(int epochSec) {
+    final diff = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(epochSec * 1000, isUtc: true));
+    if (diff.isNegative || diff.inMinutes < 1) return 'now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m';
+    if (diff.inHours < 24) return '${diff.inHours}h';
+    return '${diff.inDays}d';
   }
 }
 

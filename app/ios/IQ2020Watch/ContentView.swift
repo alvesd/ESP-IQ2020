@@ -333,12 +333,64 @@ struct ContentView: View {
             showTotal: true
           )
         }
+        if !s.recentEvents.isEmpty {
+          WatchEventsCard(events: s.recentEvents)
+        }
 
         if let error = store.error {
           Text(error).font(.caption2).foregroundStyle(.orange).multilineTextAlignment(.center)
         }
       }
     }
+  }
+}
+
+private struct WatchEventsCard: View {
+  let events: [SpaSnapshot.Event]
+
+  private func severityColor(_ severity: String) -> Color {
+    switch severity {
+    case "fault": return Color(red: 0.94, green: 0.27, blue: 0.27)
+    case "warning": return Color(red: 0.96, green: 0.62, blue: 0.04)
+    case "resolved": return Color(red: 0.13, green: 0.77, blue: 0.37)
+    case "info": return aqua
+    default: return Color.secondary
+    }
+  }
+
+  private func relTime(_ epoch: Int) -> String {
+    guard epoch > 0 else { return "" }
+    let secs = Int(Date().timeIntervalSince1970) - epoch
+    if secs < 60 { return "now" }
+    if secs < 3600 { return "\(secs / 60)m" }
+    if secs < 86400 { return "\(secs / 3600)h" }
+    return "\(secs / 86400)d"
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 5) {
+      Text("Recent Events")
+        .font(.caption2.weight(.semibold))
+      ForEach(events) { ev in
+        HStack(spacing: 6) {
+          Circle()
+            .fill(severityColor(ev.severity))
+            .frame(width: 6, height: 6)
+          Text(ev.title)
+            .font(.system(size: 11))
+            .lineLimit(1)
+          Spacer(minLength: 2)
+          if ev.ts > 0 {
+            Text(relTime(ev.ts))
+              .font(.system(size: 10))
+              .foregroundStyle(.secondary)
+          }
+        }
+      }
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 8)
+    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
   }
 }
 

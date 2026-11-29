@@ -11,6 +11,14 @@ struct SpaSnapshot: Equatable {
     var id: Int { key }
   }
 
+  struct Event: Equatable, Identifiable {
+    let ts: Int
+    let title: String
+    let detail: String
+    let severity: String
+    var id: String { "\(ts)-\(title)-\(severity)" }
+  }
+
   let name: String
   let online: Bool
   let unit: String
@@ -36,6 +44,7 @@ struct SpaSnapshot: Equatable {
   let dailyEnergyHistory: [Double]
   let monthlyEnergyHistory: [Double]
   let monthlyEnergyEndMonth: String?
+  let recentEvents: [Event]
 
   init?(_ m: [String: Any]) {
     guard let name = m["name"] as? String else { return nil }
@@ -68,6 +77,15 @@ struct SpaSnapshot: Equatable {
     dailyEnergyHistory = (m["dailyEnergyHistory"] as? [NSNumber] ?? []).map { $0.doubleValue }
     monthlyEnergyHistory = (m["monthlyEnergyHistory"] as? [NSNumber] ?? []).map { $0.doubleValue }
     monthlyEnergyEndMonth = m["monthlyEnergyEndMonth"] as? String
+    recentEvents = (m["recentEvents"] as? [[String: Any]] ?? []).compactMap { e in
+      guard let title = e["title"] as? String else { return nil }
+      return Event(
+        ts: (e["ts"] as? NSNumber)?.intValue ?? 0,
+        title: title,
+        detail: e["detail"] as? String ?? "",
+        severity: e["severity"] as? String ?? "info"
+      )
+    }
   }
 
   /// Target moved by `steps`, snapped to the step and clamped to the range.
