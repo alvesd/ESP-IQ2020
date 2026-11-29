@@ -458,6 +458,8 @@ function groupEntities() {
     histEvents: hist("history_events"),
     saltError: saltSensors.find(e => oid(e) === "salt_error_code"),
     busConn: all.find(e => e.domain === "binary_sensor" && (oid(e) === "spa_bus_connected" || oid(e) === "connected")),
+    curTempSensor: all.find(e => e.domain === "sensor" && oid(e) === "current_temperature"),
+    tgtTempSensor: all.find(e => e.domain === "sensor" && oid(e) === "target_temperature"),
     saltSensors, saltStatus, saltControls, saltButtons,
     saltLevel: saltSensors.find(e => oid(e) === "salt_level" || oid(e) === "salt_content"),
     saltPower: saltControls.find(e => e.domain === "number" && (oid(e).includes("power") || oid(e).includes("output"))) || saltControls.find(e => e.domain === "number"),
@@ -519,15 +521,22 @@ function renderNav(hasSalt) {
   document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => selectNavTab(b.dataset.tab));
 }
 
+function exactTempDisp(sensor, fallbackC, isF) {
+  const sv = sensor ? num(sensor.value) : NaN;
+  if (!Number.isNaN(sv) && (sensor.uom || "") === (isF ? "°F" : "°C")) return sv;
+  return Number.isNaN(fallbackC) ? NaN : (isF ? fallbackC * 9 / 5 + 32 : fallbackC);
+}
+
 function renderClimate(cl, g, isF) {
   const toD = c => Number.isNaN(c) ? NaN : (isF ? c * 9 / 5 + 32 : c);
   const lo = toD(num(cl.min_temp) || 26.111), hi = toD((num(cl.max_temp) > num(cl.min_temp)) ? num(cl.max_temp) : 40);
   const step = isF ? 1 : (num(cl.step) || 0.5);
   const snap = d => Math.max(lo, Math.min(hi, Math.round(d / step) * step));
   const dec = (!isF && step < 1) ? 1 : 0, unit = isF ? "°F" : "°C";
-  const cur = snap(toD(num(cl.current_temperature)));
-  const tgtC = pendingTargetC !== null ? pendingTargetC : num(cl.target_temperature);
-  const tgt = Number.isNaN(tgtC) ? NaN : snap(toD(tgtC));
+  const curRaw = exactTempDisp(g.curTempSensor, num(cl.current_temperature), isF);
+  const cur = Number.isNaN(curRaw) ? NaN : snap(curRaw);
+  const tgtRaw = pendingTargetC !== null ? toD(pendingTargetC) : exactTempDisp(g.tgtTempSensor, num(cl.target_temperature), isF);
+  const tgt = Number.isNaN(tgtRaw) ? NaN : snap(tgtRaw);
 
   const act = String(cl.action || "").toUpperCase();
   const actMeta = act === "HEATING" ? ["Heating","flame",["#FF8A4C","#E5484D"]] :
@@ -1326,7 +1335,7 @@ function bindHandlers(g) {
     const lo = parseFloat(dial.dataset.min), hi = parseFloat(dial.dataset.max), stp = parseFloat(dial.dataset.step), isF = dial.dataset.isf === "1";
     const toD = c => isF ? c * 9 / 5 + 32 : c;
     const snap = d => Math.max(lo, Math.min(hi, Math.round(d / stp) * stp));
-    const curTgt = () => snap(toD(pendingTargetC !== null ? pendingTargetC : num(cl.target_temperature)));
+    const curTgt = () => snap(pendingTargetC !== null ? toD(pendingTargetC) : exactTempDisp(g.tgtTempSensor, num(cl.target_temperature), isF));
     const sm = document.getElementById("stepMinus"), sp = document.getElementById("stepPlus");
     if (sm) sm.onclick = () => sendClimateTarget(cl, curTgt() - stp, isF, false);
     if (sp) sp.onclick = () => sendClimateTarget(cl, curTgt() + stp, isF, false);

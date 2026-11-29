@@ -154,8 +154,8 @@ namespace iq2020_climate {
 		} else { // Fahrenheit setup
 			traits.set_visual_min_temperature(min_temp); // fahrenheit_to_celsius(60/80)
 			traits.set_visual_max_temperature(40); // fahrenheit_to_celsius(104)
-			traits.set_visual_target_temperature_step(1);
-			traits.set_visual_current_temperature_step(1);
+			traits.set_visual_target_temperature_step(0.5);
+			traits.set_visual_current_temperature_step(0.5);
 		}
 
 		return traits;
