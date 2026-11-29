@@ -51,14 +51,17 @@ cd app && flutter build ios --release --no-codesign
 cd app/ios && xcodebuild -workspace Runner.xcworkspace -scheme Runner -configuration Release \
   -destination generic/platform=iOS -archivePath ../build/ios/archive/Runner.xcarchive \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive
+set -a && source "$HOME/.appstoreconnect/asc.env" && set +a
 cd app && rm -rf build/ios/upload && xcodebuild -exportArchive \
   -archivePath build/ios/archive/Runner.xcarchive -exportPath build/ios/upload \
-  -exportOptionsPlist ios/ExportOptionsUpload.plist -allowProvisioningUpdates
+  -exportOptionsPlist ios/ExportOptionsUpload.plist -allowProvisioningUpdates \
+  -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
+  -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
 ```
 
 - Always use `-destination generic/platform=iOS` (never `-sdk iphoneos`) so the embedded Apple Watch app (`IQ2020Watch.app`) builds cleanly.
 - Verify `Runner.xcarchive/Products/Applications/Runner.app/Watch/IQ2020Watch.app` is present and its `CFBundleVersion` matches the iPhone app's build number.
-- Success = `EXPORT SUCCEEDED` / `Upload succeeded`. Processing takes ~5–15 min; the owner completes export compliance in App Store Connect.
+- Success = `EXPORT SUCCEEDED` / `Upload succeeded`. Processing takes ~5–15 min; manage builds/compliance in the **built-in browser** on App Store Connect (`https://appstoreconnect.apple.com/teams/89346c07-9307-4422-846a-3203dc63c071/apps/6838518293/testflight/ios`).
 
 ## 5. Android Phone → Google Play Store Internal testing
 
@@ -70,10 +73,10 @@ cd app && flutter build appbundle --release
   app/build/app/outputs/bundle/release/app-release.aab | grep Owner   # must be CN=Alves, not "Android Debug"
 ```
 
-Upload to **Google Play Console** (account **Alvesd**, `/console/u/1/`): **IQ2020 Spa → Test and release → Testing → Internal testing → Create new release**:
+Upload to **Google Play Console** in the **built-in browser** (`https://play.google.com/console/u/0/developers/6898674150383054794`, account **Alvesd** / `darrincalves@gmail.com`): **IQ2020 Spa → Test and release → Testing → Internal testing → Create new release**:
 
-1. Because the `.aab` (~51 MB) exceeds direct browser-tool upload limits, copy it to an empty scratch folder and serve on `127.0.0.1:8765` with `Access-Control-Allow-Origin: *` and `Access-Control-Allow-Private-Network: true` (stop the server afterwards), OR have the owner drag it into the Play Console upload zone.
-2. In the page, fetch `http://127.0.0.1:8765/app-release.aab` (`{targetAddressSpace: 'loopback'}`) → `File` → `DataTransfer` → assign to `input[type=file][accept=".aab"]` and dispatch **one** `change` event.
+1. Because the `.aab` (~60 MB) exceeds direct browser-tool upload limits and the built-in browser (`webview_browser`) does not expose `evaluate_script`, either have the owner drag the `.aab` into the Play Console upload zone in the built-in browser, OR fall back to Chrome DevTools `evaluate_script`: copy it to an empty scratch folder and serve on `127.0.0.1:8765` with `Access-Control-Allow-Origin: *` and `Access-Control-Allow-Private-Network: true` (stop the server afterwards).
+2. With `evaluate_script` (Chrome fallback): fetch `http://127.0.0.1:8765/app-release.aab` (`{targetAddressSpace: 'loopback'}`) → `File` → `DataTransfer` → assign to `input[type=file][accept=".aab"]` and dispatch **one** `change` event.
 3. Wait until the bundle table shows version code `N+1`, replace release notes with `<en-US>…</en-US>`, click Next → verify "Ready to release" with no errors → Save and publish → confirm.
 
 Success = track shows the new release **Available to internal testers**.
