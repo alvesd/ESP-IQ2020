@@ -2,6 +2,7 @@
 // adapts to 1-3 jets, Celsius/Fahrenheit, Coolzone, salt systems, audio, lights modules, etc.
 import 'dart:async';
 import 'dart:math';
+import 'dart:ui' show DisplayFeature, DisplayFeatureType;
 
 import 'package:flutter/material.dart';
 
@@ -18,10 +19,56 @@ import 'native_tabs.dart';
 import 'salt_shaker_icon.dart';
 import 'sparkline_chart.dart';
 
+/// Split-pane layout dimensions when unfolded on a foldable or large tablet.
+@immutable
+class SplitPaneSpec {
+  final double leftWidth;
+  final double hingeWidth;
+  const SplitPaneSpec({required this.leftWidth, this.hingeWidth = 1});
+
+  @override
+  bool operator ==(Object other) =>
+      other is SplitPaneSpec && other.leftWidth == leftWidth && other.hingeWidth == hingeWidth;
+
+  @override
+  int get hashCode => Object.hash(leftWidth, hingeWidth);
+}
+
+/// Computes split-pane geometry for unfolded foldables and large tablets, or `null` for
+/// single-pane layouts (phones, folded foldables, short landscape phone windows).
+SplitPaneSpec? computeSplitPane(BoxConstraints constraints, List<DisplayFeature> displayFeatures) {
+  final w = constraints.maxWidth;
+  final h = constraints.maxHeight;
+  if (!w.isFinite || !h.isFinite || w < 600) return null;
+
+  for (final df in displayFeatures) {
+    if ((df.type == DisplayFeatureType.hinge || df.type == DisplayFeatureType.fold) &&
+        df.bounds.height > df.bounds.width) {
+      final hingeLeft = df.bounds.left.clamp(0.0, w);
+      final hingeRight = df.bounds.right.clamp(hingeLeft, w);
+      final rightWidth = w - hingeRight;
+      if (hingeLeft >= 260 && rightWidth >= 260) {
+        return SplitPaneSpec(
+          leftWidth: hingeLeft,
+          hingeWidth: max(1.0, hingeRight - hingeLeft),
+        );
+      }
+    }
+  }
+
+  if (w >= 700 && h >= 500) {
+    const divider = 1.0;
+    return SplitPaneSpec(leftWidth: (w - divider) / 2, hingeWidth: divider);
+  }
+  return null;
+}
+
 class SpaScreen extends StatefulWidget {
   final SavedDevice device;
   final DeviceStore store;
-  const SpaScreen({super.key, required this.device, required this.store});
+  @visibleForTesting
+  final EspHomeClient Function(SavedDevice device)? clientFactory;
+  const SpaScreen({super.key, required this.device, required this.store, this.clientFactory});
 
   @override
   State<SpaScreen> createState() => _SpaScreenState();
@@ -35,6 +82,7 @@ class _SpaScreenState extends State<SpaScreen> {
   HistoryTimeframe _historyTimeframe = HistoryTimeframe.days31;
 
   EspHomeClient _createClient(SavedDevice d) {
+    if (widget.clientFactory != null) return widget.clientFactory!(d);
     final remote = d.effectiveRemote;
     return EspHomeClient(
       host: d.host,
@@ -161,8 +209,16 @@ class _SpaScreenState extends State<SpaScreen> {
     });
   }
 
-  /// Selected tab, by label so it survives the Salt tab appearing once entities arrive.
+  /// Selected tab in single-pane mode, by label so it survives Salt appearing once entities arrive.
   String _tab = 'Comfort';
+
+  /// Selected tab for the left pane in split-pane mode (Settings by default; Comfort stays locked
+  /// to the right pane).
+  String _leftTab = 'Settings';
+
+  /// Tracks whether the previous layout frame was split-pane so folding back to single-pane can
+  /// return the user to the Comfort screen.
+  bool _wasSplit = false;
 
   /// True once the native iOS tab bar is showing our tabs (iPhone Duo: its system bar), in
   /// which case Flutter draws no navigation of its own.
@@ -180,6 +236,14 @@ class _SpaScreenState extends State<SpaScreen> {
   static Widget _tabIcon(String label, IconData icon) =>
       label == 'Salt' ? const SaltShakerIcon() : Icon(icon);
 
+  void _selectTab(String label) {
+    if (!mounted) return;
+    setState(() {
+      if (!_wasSplit) _tab = label;
+      if (label != 'Comfort') _leftTab = label;
+    });
+  }
+
   void _syncNativeTabs(List<String> labels, String selected) {
     if (!NativeTabs.supported) return;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -188,7 +252,10 @@ class _SpaScreenState extends State<SpaScreen> {
         [for (final l in labels) NativeTab(l, l, _symbols[l] ?? 'circle')],
         selected,
         (id) {
-          if (mounted && id != _tab) setState(() => _tab = id);
+          final current = _wasSplit ? _leftTab : _tab;
+          if (mounted && id != current) {
+            _selectTab(id);
+          }
         },
       );
       if (mounted && ok != _nativeTabs) setState(() => _nativeTabs = ok);
@@ -213,7 +280,7 @@ class _SpaScreenState extends State<SpaScreen> {
       listenable: Listenable.merge([_client, widget.store]),
       builder: (context, _) {
         final c = _client;
-        final groups = _EntityGroups(c);
+        final groups = SpaEntityGroups(c);
         final tabs = [
           (label: 'Comfort', icon: Icons.hot_tub_outlined, selectedIcon: Icons.hot_tub, page: _comfortPage(c, groups)),
           (
@@ -232,29 +299,69 @@ class _SpaScreenState extends State<SpaScreen> {
             (label: 'Salt', icon: Icons.water_drop_outlined, selectedIcon: Icons.water_drop, page: _saltPage(c, groups)),
           (label: 'Settings', icon: Icons.settings_outlined, selectedIcon: Icons.settings, page: _settingsPage(c, groups)),
         ];
-        final index = tabs.indexWhere((t) => t.label == _tab).clamp(0, tabs.length - 1);
-        _syncNativeTabs([for (final t in tabs) t.label], tabs[index].label);
 
         return LayoutBuilder(builder: (context, constraints) {
           // Native tab bar when available; otherwise Flutter's own rail (wide) or bottom bar.
+          final media = MediaQuery.of(context);
           final ownNav = !_nativeTabs;
-          final wide = useRail(constraints, MediaQuery.viewPaddingOf(context));
-          final body = RefreshIndicator(
-            onRefresh: () async {
-              await _client.disconnect();
-              await _client.connect();
-            },
-            child: ListView(
-              key: PageStorageKey('tab-${tabs[index].label}'),
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              children: [
-                if (c.status != ConnectionStatus.connected)
-                  _ConnectionBanner(client: c, onConfigure: _editConnection),
-                ...tabs[index].page,
+          final wide = useRail(constraints, media.viewPadding);
+          final split = computeSplitPane(constraints, media.displayFeatures);
+          final isSplit = split != null;
+          if (_wasSplit && !isSplit) {
+            _tab = 'Comfort';
+          }
+          _wasSplit = isSplit;
+          final comfortTab = tabs.firstWhere((t) => t.label == 'Comfort');
+          final leftTabs = tabs.where((t) => t.label != 'Comfort').toList();
+          final navTabs = isSplit ? leftTabs : tabs;
+          final activeLabel = isSplit ? _leftTab : _tab;
+          final navIndex = navTabs.indexWhere((t) => t.label == activeLabel).clamp(0, navTabs.length - 1);
+          _syncNativeTabs([for (final t in navTabs) t.label], navTabs[navIndex].label);
+
+          Widget paneList(String storageKey, List<Widget> children, {required bool showBanner}) => RefreshIndicator(
+                onRefresh: () async {
+                  await _client.disconnect();
+                  await _client.connect();
+                },
+                child: ListView(
+                  key: PageStorageKey(storageKey),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                  children: [
+                    if (showBanner && c.status != ConnectionStatus.connected)
+                      _ConnectionBanner(client: c, onConfigure: _editConnection),
+                    ...children,
+                  ],
+                ),
+              );
+
+          final Widget mainContent;
+          if (isSplit) {
+            final leftPane = paneList('left-${navTabs[navIndex].label}', navTabs[navIndex].page, showBanner: false);
+            final rightPane = paneList('right-Comfort', comfortTab.page, showBanner: false);
+            final panes = Row(children: [
+              if (split.hingeWidth > 1) ...[
+                SizedBox(width: split.leftWidth, child: leftPane),
+                SizedBox(width: split.hingeWidth, child: const Center(child: VerticalDivider(width: 1))),
+              ] else ...[
+                Expanded(child: leftPane),
+                const VerticalDivider(width: 1),
               ],
-            ),
-          );
-          void select(int i) => setState(() => _tab = tabs[i].label);
+              Expanded(child: rightPane),
+            ]);
+            mainContent = c.status != ConnectionStatus.connected
+                ? Column(children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: _ConnectionBanner(client: c, onConfigure: _editConnection),
+                    ),
+                    Expanded(child: panes),
+                  ])
+                : panes;
+          } else {
+            mainContent = paneList('tab-${navTabs[navIndex].label}', navTabs[navIndex].page, showBanner: true);
+          }
+
+          void select(int i) => _selectTab(navTabs[i].label);
 
           return Scaffold(
             appBar: AppBar(
@@ -268,10 +375,10 @@ class _SpaScreenState extends State<SpaScreen> {
             bottomNavigationBar: (!ownNav || wide)
                 ? null
                 : NavigationBar(
-                    selectedIndex: index,
+                    selectedIndex: navIndex,
                     onDestinationSelected: select,
                     destinations: [
-                      for (final t in tabs)
+                      for (final t in navTabs)
                         NavigationDestination(icon: _tabIcon(t.label, t.icon), selectedIcon: _tabIcon(t.label, t.selectedIcon), label: t.label),
                     ],
                   ),
@@ -282,7 +389,7 @@ class _SpaScreenState extends State<SpaScreen> {
               bottom: false,
               child: (ownNav && wide)
                   ? Row(children: [
-                      Expanded(child: body),
+                      Expanded(child: mainContent),
                       const VerticalDivider(width: 1),
                       // Rail on the trailing edge, next to the Duo's system bar. Scrolls when the
                       // window is short (landscape phone, half-open Duo), so it never overflows;
@@ -293,15 +400,15 @@ class _SpaScreenState extends State<SpaScreen> {
                             constraints: BoxConstraints(minHeight: rail.maxHeight),
                             child: IntrinsicHeight(
                               child: NavigationRail(
-                                selectedIndex: index,
+                                selectedIndex: navIndex,
                                 onDestinationSelected: select,
-                                labelType: rail.maxHeight < 80.0 * tabs.length + 40
+                                labelType: rail.maxHeight < 80.0 * navTabs.length + 40
                                     ? NavigationRailLabelType.selected
                                     : NavigationRailLabelType.all,
                                 // Centered vertically: reachable by the thumb holding the device.
                                 groupAlignment: 0,
                                 destinations: [
-                                  for (final t in tabs)
+                                  for (final t in navTabs)
                                     NavigationRailDestination(
                                         icon: _tabIcon(t.label, t.icon), selectedIcon: _tabIcon(t.label, t.selectedIcon), label: Text(t.label)),
                                 ],
@@ -311,7 +418,7 @@ class _SpaScreenState extends State<SpaScreen> {
                         ),
                       ),
                     ])
-                  : body,
+                  : mainContent,
             ),
           );
         });
@@ -319,10 +426,17 @@ class _SpaScreenState extends State<SpaScreen> {
     );
   }
 
-  List<Widget> _comfortPage(EspHomeClient c, _EntityGroups g) {
+  List<Widget> _comfortPage(EspHomeClient c, SpaEntityGroups g) {
     final f = c.entities.values.any((e) => e.kind == EntityKind.sensor && e.unit == '°F');
     final heatUpC = _presetTempC(g.heatUpTempNumber, _device.heatUpTempC, c, f);
     final vacationC = _presetTempC(g.vacationTempNumber, _device.vacationTempC, c, f);
+    final autoCleanOn =
+        g.autoCleanSwitch != null && (c.states[g.autoCleanSwitch!.key]?.boolValue ?? false);
+    final autoCleanRaw =
+        g.autoCleanTimeNumber != null ? c.states[g.autoCleanTimeNumber!.key]?.number : null;
+    final autoCleanScheduleLabel = (autoCleanOn && autoCleanRaw != null && autoCleanRaw.isFinite)
+        ? 'Daily ${formatAutoCleanTime(clampAutoCleanMinutes(autoCleanRaw))}'
+        : null;
     return [
       for (final e in g.climates)
         _ClimateCard(
@@ -336,7 +450,7 @@ class _SpaScreenState extends State<SpaScreen> {
           readyEtaSeconds: g.readyEtaSecondsSensor,
           heatingRateCalibrated: g.heatingRateCalibratedSensor,
           heatingProgress: g.heatingProgressSensor,
-          onTapSalt: g.hasSalt ? () => setState(() => _tab = 'Salt') : null,
+          onTapSalt: g.hasSalt ? () => _selectTab('Salt') : null,
           heatUpTempC: heatUpC,
           vacationTempC: vacationC,
         ),
@@ -358,7 +472,13 @@ class _SpaScreenState extends State<SpaScreen> {
                 : Card(margin: EdgeInsets.zero, child: _GenericRow(client: c, info: e, run: _run)),
           ),
         _TileGrid(children: [
-          for (final e in [...g.saltSwitches, ...g.switches]) _ToggleTile(client: c, info: e, run: _run),
+          for (final e in [...g.saltSwitches, ...g.switches])
+            _ToggleTile(
+              client: c,
+              info: e,
+              run: _run,
+              scheduleLabel: e.objectId == 'clean_cycle' ? autoCleanScheduleLabel : null,
+            ),
         ]),
       ],
       if (g.comfortSensors.isNotEmpty ||
@@ -434,7 +554,7 @@ class _SpaScreenState extends State<SpaScreen> {
   List<Widget> _sensorPage(EspHomeClient c, List<EntityInfo> sensors, String title, String empty) {
     final isPowerTab = title == 'Power';
     final isUsageTab = title == 'Usage';
-    final g = _EntityGroups(c);
+    final g = SpaEntityGroups(c);
     final hasPowerCharts = isPowerTab &&
         (g.historyPower != null ||
             g.historyPowerDaily != null ||
@@ -486,7 +606,7 @@ class _SpaScreenState extends State<SpaScreen> {
     ];
   }
 
-  List<Widget> _saltPage(EspHomeClient c, _EntityGroups g) {
+  List<Widget> _saltPage(EspHomeClient c, SpaEntityGroups g) {
     final level = g.saltLevelSensor;
     final others = g.saltSensors.where((e) => e != level).toList();
     final saltHist = g.historySalt == null ? HistorySeries.empty : HistorySeries.parse(c.states[g.historySalt!.key]?.text);
@@ -517,7 +637,7 @@ class _SpaScreenState extends State<SpaScreen> {
     ];
   }
 
-  List<Widget> _settingsPage(EspHomeClient c, _EntityGroups g) {
+  List<Widget> _settingsPage(EspHomeClient c, SpaEntityGroups g) {
     final f = c.entities.values.any((e) => e.kind == EntityKind.sensor && e.unit == '°F');
     final climate = g.climates.firstOrNull;
     final minC = climate?.minValue ?? ((79 - 32) * 5 / 9);
@@ -611,6 +731,15 @@ class _SpaScreenState extends State<SpaScreen> {
           onIncrease: () => setPreset(g.vacationTempNumber, snapDisp(vacationDisp + stepDisplay), false),
         ),
       ]),
+      if (g.autoCleanSwitch != null || g.autoCleanTimeNumber != null) ...[
+        const _Section('Auto Clean'),
+        _AutoCleanCard(
+          client: c,
+          enabledSwitch: g.autoCleanSwitch,
+          timeNumber: g.autoCleanTimeNumber,
+          run: _run,
+        ),
+      ],
       // On/off spa settings live on the Comfort tab; only adjustable values remain here.
       if (g.selects.isNotEmpty || g.numbers.isNotEmpty) ...[
         const _Section('Adjustments'),
@@ -753,12 +882,14 @@ bool isRestartButtonEntity(EntityInfo e) =>
 
 /// Splits the device's entities into the tabs. Pure function of the entity list, so it adapts
 /// to whatever the spa's firmware exposes.
-class _EntityGroups {
+@visibleForTesting
+class SpaEntityGroups {
   late final List<EntityInfo> climates, fans, lights, switches, selects, numbers, status, buttons, config;
   late final List<EntityInfo> comfortSensors, powerSensors, usageSensors;
   late final EntityInfo? logoLight;
   late final EntityInfo? restartButton;
   late final EntityInfo? heatUpTempNumber, vacationTempNumber;
+  late final EntityInfo? autoCleanSwitch, autoCleanTimeNumber;
   late final EntityInfo? readyEtaSecondsSensor, heatingRateSensor, heatingProgressSensor, heatingRateCalibratedSensor, readyTimeTextSensor;
   late final EntityInfo? historyWaterTemp,
       historyWaterTempDaily,
@@ -790,7 +921,7 @@ class _EntityGroups {
   bool get hasSalt =>
       saltSensors.isNotEmpty || saltStatus.isNotEmpty || saltControls.isNotEmpty || saltButtons.isNotEmpty;
 
-  _EntityGroups(EspHomeClient c) {
+  SpaEntityGroups(EspHomeClient c) {
     final all = c.entities.values.where((e) => !e.disabledByDefault);
     bool isHistory(EntityInfo e) => e.objectId.startsWith('history_');
     EntityInfo? hist(String id) =>
@@ -824,6 +955,13 @@ class _EntityGroups {
         visible.where((e) => e.kind == EntityKind.number && e.objectId == 'heat_up_temperature').firstOrNull;
     vacationTempNumber =
         visible.where((e) => e.kind == EntityKind.number && e.objectId == 'vacation_temperature').firstOrNull;
+    autoCleanSwitch = visible
+        .where((e) =>
+            e.kind == EntityKind.switch_ &&
+            (e.objectId == 'auto_clean' || e.objectId == 'auto_clean_enabled'))
+        .firstOrNull;
+    autoCleanTimeNumber =
+        visible.where((e) => e.kind == EntityKind.number && e.objectId == 'auto_clean_time').firstOrNull;
     readyEtaSecondsSensor =
         visible.where((e) => e.kind == EntityKind.sensor && e.objectId == 'ready_eta_seconds').firstOrNull;
     heatingRateSensor = visible.where((e) => e.kind == EntityKind.sensor && e.objectId == 'heating_rate').firstOrNull;
@@ -847,10 +985,10 @@ class _EntityGroups {
     // Light switches get a big tile next to the jets on Comfort; the rest go to Settings.
     bool isLight(EntityInfo e) => e.objectId.contains('light') || e.icon.contains('lightbulb');
     lights = allSwitches.where(isLight).toList();
-    switches = allSwitches.where((e) => !isLight(e)).toList();
+    switches = allSwitches.where((e) => !isLight(e) && e != autoCleanSwitch).toList();
     selects = kind(EntityKind.select);
     numbers = kind(EntityKind.number)
-        .where((e) => e != heatUpTempNumber && e != vacationTempNumber)
+        .where((e) => e != heatUpTempNumber && e != vacationTempNumber && e != autoCleanTimeNumber)
         .toList();
     status = [
       ...kind(EntityKind.binarySensor),
@@ -858,7 +996,12 @@ class _EntityGroups {
     ];
     buttons = kind(EntityKind.button).where((e) => e != restartButton).toList();
     config = [for (final k in EntityKind.values) ...kind(k, main: false)]
-        .where((e) => e != heatUpTempNumber && e != vacationTempNumber && e != restartButton)
+        .where((e) =>
+            e != heatUpTempNumber &&
+            e != vacationTempNumber &&
+            e != autoCleanSwitch &&
+            e != autoCleanTimeNumber &&
+            e != restartButton)
         .toList();
 
     powerSensors = [];
@@ -1100,6 +1243,24 @@ String _sensorText(EspHomeClient client, EntityInfo e) {
   return '${_fmt(v, e.accuracyDecimals)} ${e.unit}'.trim();
 }
 
+int clampAutoCleanMinutes(num value) => value.isFinite ? value.round().clamp(0, 1439) : 840;
+
+TimeOfDay autoCleanMinutesToTimeOfDay(int minutes) {
+  final m = clampAutoCleanMinutes(minutes);
+  return TimeOfDay(hour: m ~/ 60, minute: m % 60);
+}
+
+int timeOfDayToAutoCleanMinutes(TimeOfDay time) => (time.hour * 60 + time.minute).clamp(0, 1439);
+
+String formatAutoCleanTime(int minutes) {
+  final m = clampAutoCleanMinutes(minutes);
+  final h24 = m ~/ 60;
+  final mm = m % 60;
+  final h12 = h24 % 12 == 0 ? 12 : h24 % 12;
+  final period = h24 >= 12 ? 'PM' : 'AM';
+  return '$h12:${mm.toString().padLeft(2, '0')} $period';
+}
+
 IconData _iconFor(EntityInfo e) {
   final id = '${e.objectId} ${e.icon}';
   if (id.contains('light')) return Icons.lightbulb;
@@ -1199,7 +1360,8 @@ class _ToggleTile extends StatelessWidget {
   final EspHomeClient client;
   final EntityInfo info;
   final _Runner run;
-  const _ToggleTile({required this.client, required this.info, required this.run});
+  final String? scheduleLabel;
+  const _ToggleTile({required this.client, required this.info, required this.run, this.scheduleLabel});
 
   @override
   Widget build(BuildContext context) {
@@ -1208,6 +1370,8 @@ class _ToggleTile extends StatelessWidget {
     final enabled = s != null && client.status == ConnectionStatus.connected;
     final accent = _accentFor(info);
     final theme = Theme.of(context);
+    final baseStatus = s == null ? '—' : (on ? 'On' : 'Off');
+    final statusText = (s != null && scheduleLabel != null) ? '$baseStatus · $scheduleLabel' : baseStatus;
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
@@ -1232,8 +1396,12 @@ class _ToggleTile extends StatelessWidget {
             ]),
             const SizedBox(height: 8),
             Text(info.name, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
-            Text(s == null ? '—' : (on ? 'On' : 'Off'),
-                style: theme.textTheme.bodySmall?.copyWith(color: on ? accent : theme.colorScheme.outline)),
+            Text(
+              statusText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(color: on ? accent : theme.colorScheme.outline),
+            ),
           ]),
         ),
       ),
@@ -1599,14 +1767,24 @@ class _ClimateCardState extends State<_ClimateCard> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(color: white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(20)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(action.$2, color: white, size: 16),
-                  const SizedBox(width: 6),
-                  Text(action.$1, style: theme.textTheme.labelMedium?.copyWith(color: white)),
-                ]),
+              Flexible(
+                fit: FlexFit.loose,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(color: white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(20)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(action.$2, color: white, size: 16),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        action.$1,
+                        style: theme.textTheme.labelMedium?.copyWith(color: white),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ]),
+                ),
               ),
               const SizedBox(width: 8),
               if (widget.logoLight != null)
@@ -1628,7 +1806,14 @@ class _ClimateCardState extends State<_ClimateCard> {
                 )
               else ...[
                 const Spacer(),
-                Text(info.name, style: theme.textTheme.labelLarge?.copyWith(color: white.withValues(alpha: 0.85))),
+                Flexible(
+                  child: Text(
+                    info.name,
+                    style: theme.textTheme.labelLarge?.copyWith(color: white.withValues(alpha: 0.85)),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ],
             ],
           ),
@@ -2463,6 +2648,98 @@ class _PresetTempRow extends StatelessWidget {
           onPressed: canIncrease ? onIncrease : null,
         ),
       ]),
+    );
+  }
+}
+
+class _AutoCleanCard extends StatelessWidget {
+  final EspHomeClient client;
+  final EntityInfo? enabledSwitch;
+  final EntityInfo? timeNumber;
+  final _Runner run;
+
+  const _AutoCleanCard({
+    required this.client,
+    required this.enabledSwitch,
+    required this.timeNumber,
+    required this.run,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final connected = client.status == ConnectionStatus.connected;
+    final sw = enabledSwitch;
+    final swState = sw == null ? null : client.states[sw.key];
+    final swOn = swState?.boolValue ?? false;
+    final swEnabled = sw != null && swState != null && connected;
+
+    final numEnt = timeNumber;
+    final numState = numEnt == null ? null : client.states[numEnt.key];
+    final rawMin = numState?.number;
+    final hasTime = rawMin != null && rawMin.isFinite;
+    final mins = hasTime ? clampAutoCleanMinutes(rawMin) : 840;
+    final timeText = hasTime ? formatAutoCleanTime(mins) : '—';
+    final timeEnabled = numEnt != null && numState != null && connected;
+    final swSub = (swOn && hasTime) ? 'Daily at $timeText' : 'Run Clean Cycle daily';
+
+    return Card(
+      child: Column(
+        children: [
+          if (sw != null)
+            ListTile(
+              leading: const _IconBadge(icon: Icons.cleaning_services, color: _cleanColor, size: 18),
+              title: const Text('Auto Clean'),
+              subtitle: Text(
+                swSub,
+                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+              trailing: Switch(
+                value: swOn,
+                activeTrackColor: _cleanColor,
+                onChanged: swEnabled ? (v) => run(() => client.setSwitch(sw.key, v)) : null,
+              ),
+              onTap: swEnabled ? () => run(() => client.setSwitch(sw.key, !swOn)) : null,
+            ),
+          if (numEnt != null)
+            ListTile(
+              leading: const _IconBadge(icon: Icons.schedule, color: _cleanColor, size: 18),
+              title: const Text('Scheduled time'),
+              subtitle: Text(
+                'Daily',
+                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    timeText,
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.chevron_right),
+                ],
+              ),
+              enabled: timeEnabled,
+              onTap: timeEnabled
+                  ? () async {
+                      final picked = await showTimePicker(
+                        context: context,
+                        initialTime: autoCleanMinutesToTimeOfDay(mins),
+                        builder: (pickerContext, child) => MediaQuery(
+                          data: MediaQuery.of(pickerContext).copyWith(alwaysUse24HourFormat: false),
+                          child: child ?? const SizedBox.shrink(),
+                        ),
+                      );
+                      if (picked != null) {
+                        final nextMins = timeOfDayToAutoCleanMinutes(picked);
+                        run(() => client.setNumber(numEnt.key, nextMins.toDouble()));
+                      }
+                    }
+                  : null,
+            ),
+        ],
+      ),
     );
   }
 }
