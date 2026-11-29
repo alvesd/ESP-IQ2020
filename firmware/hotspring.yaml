@@ -131,12 +131,13 @@ binary_sensor:
     # ACE/Freshwater Salt
     salt_level_confirmed:
       name: Salt Level Confirmed
-    connected:                           # MOBILE: RS485 bus connectivity for fault event log
-      name: Spa Bus Connected
-      id: spa_bus_connected
   - platform: template                 # MOBILE: true once >=1 rise step has calibrated rate
     id: heating_rate_calibrated
     name: Heating Rate Calibrated
+    entity_category: diagnostic
+  - platform: template                 # MOBILE: true while RS485 packets arrive (<180s)
+    id: spa_bus_connected
+    name: Spa Bus Connected
     entity_category: diagnostic
 
 globals:                               # MOBILE: ESP32-side heating rate-of-rise ETA state
@@ -180,6 +181,14 @@ globals:                               # MOBILE: ESP32-side heating rate-of-rise
     type: int
     restore_value: no
     initial_value: '0'
+  - id: spa_bus_last_rx_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: spa_bus_ever_rx
+    type: bool
+    restore_value: no
+    initial_value: 'false'
 
 # If using Celsius units on the hot tub remote, replace _f_ with _c_ in the three entries below.
 # Feel free to remove any sensor that are not relevant for your hot tub.
@@ -239,11 +248,27 @@ sensor:
     salt_error_code:
       name: Salt Error Code
       id: salt_error_code_sensor
+      on_value:
+        then:
+          - lambda: |-
+              id(spa_bus_last_rx_ms) = millis();
+              id(spa_bus_ever_rx) = true;
+              if (!id(spa_bus_connected).has_state() || !id(spa_bus_connected).state) {
+                id(spa_bus_connected).publish_state(true);
+              }
 
     #Lifetime counters
     lifetime_runtime:
       name: Lifetime Runtime
       id: jacuzzi_total_runtime
+      on_value:
+        then:
+          - lambda: |-
+              id(spa_bus_last_rx_ms) = millis();
+              id(spa_bus_ever_rx) = true;
+              if (!id(spa_bus_connected).has_state() || !id(spa_bus_connected).state) {
+                id(spa_bus_connected).publish_state(true);
+              }
     heater_total_runtime:
       name: Heater Runtime
       id: heater_total_runtime
@@ -570,6 +595,18 @@ interval:
     then:
       - script.execute: update_heating_eta
       - script.execute: check_auto_clean # MOBILE: daily auto-clean schedule check
+      - lambda: |-
+          const uint32_t now_ms = millis();
+          if (id(spa_bus_ever_rx)) {
+            const bool ok = (now_ms - id(spa_bus_last_rx_ms)) < 180000UL;
+            if (!id(spa_bus_connected).has_state() || id(spa_bus_connected).state != ok) {
+              id(spa_bus_connected).publish_state(ok);
+            }
+          } else if (now_ms >= 180000UL) {
+            if (!id(spa_bus_connected).has_state() || id(spa_bus_connected).state) {
+              id(spa_bus_connected).publish_state(false);
+            }
+          }
 
 script:                                # MOBILE: ESP32 rate-of-rise + Ready ETA tracker
   - id: update_heating_eta
