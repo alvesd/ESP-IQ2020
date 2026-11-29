@@ -5,6 +5,7 @@
 import '../api/esphome_client.dart';
 import '../api/messages.dart';
 import '../device_store.dart';
+import '../ui/event_history.dart';
 import '../ui/history_series.dart';
 import '../ui/spa_screen.dart' as ui show saltZone;
 
@@ -21,6 +22,22 @@ class WatchToggle {
         name: m['name'] as String,
         kind: m['kind'] as String,
         on: m['on'] as bool,
+      );
+}
+
+class WatchEvent {
+  final int ts;
+  final String title;
+  final String detail;
+  final String severity; // 'fault' | 'warning' | 'info' | 'resolved' | 'neutral'
+  const WatchEvent({required this.ts, required this.title, required this.detail, required this.severity});
+
+  Map<String, Object> toMap() => {'ts': ts, 'title': title, 'detail': detail, 'severity': severity};
+  factory WatchEvent.fromMap(Map<Object?, Object?> m) => WatchEvent(
+        ts: (m['ts'] as num?)?.toInt() ?? 0,
+        title: m['title'] as String? ?? '',
+        detail: m['detail'] as String? ?? '',
+        severity: m['severity'] as String? ?? 'info',
       );
 }
 
@@ -46,6 +63,7 @@ class SpaSnapshot {
   final List<double> dailyEnergyHistory; // up to 31 daily energy totals (kWh)
   final List<double> monthlyEnergyHistory; // up to 24 monthly energy totals (kWh)
   final String? monthlyEnergyEndMonth; // YYYY-MM anchor for monthlyEnergyHistory
+  final List<WatchEvent> recentEvents; // up to 5 newest fault / Auto-Clean events
 
   const SpaSnapshot({
     required this.name,
@@ -73,6 +91,7 @@ class SpaSnapshot {
     this.dailyEnergyHistory = const [],
     this.monthlyEnergyHistory = const [],
     this.monthlyEnergyEndMonth,
+    this.recentEvents = const [],
   });
 
   static double? _num(double v) => v.isNaN ? null : v;
@@ -156,6 +175,19 @@ class SpaSnapshot {
     final saltHist = seriesFor('history_salt');
     final energyDailyHist = seriesFor('history_energy');
     final energyMonthlyHist = seriesFor('history_energy_monthly');
+    final eventsEntity = c.entities.values
+        .where((x) => !x.disabledByDefault && x.kind == EntityKind.textSensor && x.objectId == 'history_events')
+        .firstOrNull;
+    final parsedEvents = parseSpaEvents(eventsEntity == null ? null : c.states[eventsEntity.key]?.text);
+    final recentEvents = [
+      for (final e in parsedEvents.take(5))
+        WatchEvent(
+          ts: e.epochSeconds,
+          title: e.title,
+          detail: e.detail,
+          severity: e.severity.name,
+        ),
+    ];
 
     final lo = climate == null ? (fahrenheit ? 79.0 : 26.0) : disp(climate.minValue);
     final hi = climate == null || climate.maxValue <= climate.minValue ? disp(40) : disp(climate.maxValue);
@@ -189,6 +221,7 @@ class SpaSnapshot {
       dailyEnergyHistory: energyDailyHist.nonNullValues,
       monthlyEnergyHistory: energyMonthlyHist.nonNullValues,
       monthlyEnergyEndMonth: energyMonthlyHist.endMonthKey,
+      recentEvents: recentEvents,
     );
   }
 
@@ -227,6 +260,7 @@ class SpaSnapshot {
         'dailyEnergyHistory': dailyEnergyHistory,
         'monthlyEnergyHistory': monthlyEnergyHistory,
         'monthlyEnergyEndMonth': monthlyEnergyEndMonth,
+        'recentEvents': [for (final e in recentEvents) e.toMap()],
       };
 
   factory SpaSnapshot.fromMap(Map<Object?, Object?> m) {
@@ -259,6 +293,10 @@ class SpaSnapshot {
       dailyEnergyHistory: numList('dailyEnergyHistory'),
       monthlyEnergyHistory: numList('monthlyEnergyHistory'),
       monthlyEnergyEndMonth: m['monthlyEnergyEndMonth'] as String?,
+      recentEvents: [
+        for (final e in (m['recentEvents'] as List<Object?>? ?? const []))
+          WatchEvent.fromMap(e as Map<Object?, Object?>),
+      ],
     );
   }
 }

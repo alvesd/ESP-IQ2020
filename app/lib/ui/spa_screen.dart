@@ -11,6 +11,7 @@ import '../api/esphome_client.dart';
 import '../api/messages.dart';
 import '../device_store.dart';
 import 'add_device_sheet.dart';
+import 'event_history.dart';
 import 'heating_eta.dart';
 import 'history_dashboard.dart';
 import 'history_series.dart';
@@ -78,8 +79,9 @@ class _SpaScreenState extends State<SpaScreen> {
   late EspHomeClient _client;
   late final AppLifecycleListener _lifecycle;
   Timer? _pauseTimer;
-  int _settingsSubTab = 0; // 0 = General, 1 = History
+  int _settingsSubTab = 0; // 0 = General, 1 = History, 2 = Events
   HistoryTimeframe _historyTimeframe = HistoryTimeframe.days31;
+  EventFilter _eventFilter = EventFilter.all;
 
   EspHomeClient _createClient(SavedDevice d) {
     if (widget.clientFactory != null) return widget.clientFactory!(d);
@@ -241,6 +243,16 @@ class _SpaScreenState extends State<SpaScreen> {
     setState(() {
       if (!_wasSplit) _tab = label;
       if (label != 'Comfort') _leftTab = label;
+    });
+  }
+
+  void _openEvents({EventFilter filter = EventFilter.all}) {
+    if (!mounted) return;
+    setState(() {
+      _settingsSubTab = 2;
+      _eventFilter = filter;
+      if (!_wasSplit) _tab = 'Settings';
+      _leftTab = 'Settings';
     });
   }
 
@@ -437,7 +449,33 @@ class _SpaScreenState extends State<SpaScreen> {
     final autoCleanScheduleLabel = (autoCleanOn && autoCleanRaw != null && autoCleanRaw.isFinite)
         ? 'Daily ${formatAutoCleanTime(clampAutoCleanMinutes(autoCleanRaw))}'
         : null;
+
+    (String, String)? activeFault;
+    final saltErrNum = g.saltErrorSensor != null ? c.states[g.saltErrorSensor!.key]?.number : null;
+    if (saltErrNum != null && !saltErrNum.isNaN && saltErrNum.round() > 0) {
+      activeFault = ('Salt Fault · Error Code ${saltErrNum.round()}', 'Check salt cartridge & connections');
+    } else if (g.logoLight != null) {
+      final logoState = parseLogoLightState(c.states[g.logoLight!.key]);
+      if (logoState.isAnimated) {
+        activeFault = ('Spa Status Fault', logoState.label);
+      }
+    }
+    if (activeFault == null &&
+        g.busConnectedSensor != null &&
+        c.states[g.busConnectedSensor!.key]?.missing == false &&
+        c.states[g.busConnectedSensor!.key]?.boolValue == false) {
+      activeFault = ('Spa Bus Disconnected', 'No RS485 response from controller');
+    }
+
+    final events = parseSpaEvents(g.historyEvents == null ? null : c.states[g.historyEvents!.key]?.text);
+
     return [
+      if (activeFault != null)
+        ActiveFaultBanner(
+          title: activeFault.$1,
+          subtitle: activeFault.$2,
+          onInspect: () => _openEvents(filter: EventFilter.faults),
+        ),
       for (final e in g.climates)
         _ClimateCard(
           client: c,
@@ -480,6 +518,13 @@ class _SpaScreenState extends State<SpaScreen> {
               scheduleLabel: e.objectId == 'clean_cycle' ? autoCleanScheduleLabel : null,
             ),
         ]),
+      ],
+      if (g.historyEvents != null) ...[
+        const _Section('Recent events'),
+        ComfortRecentEventsCard(
+          events: events,
+          onViewAll: () => _openEvents(filter: EventFilter.all),
+        ),
       ],
       if (g.comfortSensors.isNotEmpty ||
           g.historyWaterTemp != null ||
@@ -704,6 +749,19 @@ class _SpaScreenState extends State<SpaScreen> {
       ];
     }
 
+    if (_settingsSubTab == 2) {
+      return [
+        subTabBar,
+        const SizedBox(height: 12),
+        SettingsEventsView(
+          events: parseSpaEvents(g.historyEvents == null ? null : c.states[g.historyEvents!.key]?.text),
+          supported: g.historyEvents != null,
+          filter: _eventFilter,
+          onFilterChanged: (f) => setState(() => _eventFilter = f),
+        ),
+      ];
+    }
+
     return [
       subTabBar,
       const _Section('Temperature presets'),
@@ -840,12 +898,16 @@ class _SettingsSubTabBar extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(icon, size: 15, color: act ? accent : theme.colorScheme.onSurfaceVariant),
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: act ? accent : theme.colorScheme.onSurfaceVariant,
-                    fontWeight: act ? FontWeight.w700 : FontWeight.w500,
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: act ? accent : theme.colorScheme.onSurfaceVariant,
+                      fontWeight: act ? FontWeight.w700 : FontWeight.w500,
+                    ),
                   ),
                 ),
               ],
@@ -867,6 +929,8 @@ class _SettingsSubTabBar extends StatelessWidget {
           tabBtn(0, Icons.tune, 'General'),
           const SizedBox(width: 4),
           tabBtn(1, Icons.show_chart, 'History'),
+          const SizedBox(width: 4),
+          tabBtn(2, Icons.event_note, 'Events'),
         ],
       ),
     );
@@ -904,13 +968,16 @@ class SpaEntityGroups {
       historySaltMonthly,
       historyHeaterDaily,
       historyHeaterMonthly,
-      historyFreeHeap;
+      historyFreeHeap,
+      historyEvents;
+  late final EntityInfo? busConnectedSensor;
   // Freshwater / ACE salt system: everything with "salt" in its id gets its own tab.
   late final List<EntityInfo> saltSensors, saltStatus, saltControls, saltButtons;
   List<EntityInfo> get saltSwitches => saltControls.where((e) => e.kind == EntityKind.switch_).toList();
   List<EntityInfo> get saltAdjustments => saltControls.where((e) => e.kind != EntityKind.switch_).toList();
   EntityInfo? get saltLevelSensor =>
       saltSensors.where((e) => e.objectId == 'salt_level' || e.objectId == 'salt_content').firstOrNull;
+  EntityInfo? get saltErrorSensor => saltSensors.where((e) => e.objectId == 'salt_error_code').firstOrNull;
   EntityInfo? get saltPowerNumber =>
       saltControls
           .where((e) => e.kind == EntityKind.number && (e.objectId.contains('power') || e.objectId.contains('output')))
@@ -940,6 +1007,12 @@ class SpaEntityGroups {
     historyHeaterDaily = hist('history_heater_daily');
     historyHeaterMonthly = hist('history_heater_monthly');
     historyFreeHeap = hist('history_free_heap');
+    historyEvents = hist('history_events');
+    busConnectedSensor = all
+        .where((e) =>
+            e.kind == EntityKind.binarySensor &&
+            (e.objectId == 'spa_bus_connected' || e.objectId == 'connected'))
+        .firstOrNull;
 
     bool isSalt(EntityInfo e) => e.objectId.contains('salt') && !isHistory(e);
     List<EntityInfo> sorted(Iterable<EntityInfo> it) => it.toList()..sort((a, b) => a.name.compareTo(b.name));
@@ -1819,7 +1892,7 @@ class _ClimateCardState extends State<_ClimateCard> {
           ),
           const SizedBox(height: 8),
           ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 300),
+            constraints: const BoxConstraints(maxWidth: 330),
             child: _TempDial(
               min: lo,
               max: hi,

@@ -131,6 +131,9 @@ binary_sensor:
     # ACE/Freshwater Salt
     salt_level_confirmed:
       name: Salt Level Confirmed
+    connected:                           # MOBILE: RS485 bus connectivity for fault event log
+      name: Spa Bus Connected
+      id: spa_bus_connected
   - platform: template                 # MOBILE: true once >=1 rise step has calibrated rate
     id: heating_rate_calibrated
     name: Heating Rate Calibrated
@@ -235,6 +238,7 @@ sensor:
     # Freshwater Salt only
     salt_error_code:
       name: Salt Error Code
+      id: salt_error_code_sensor
 
     #Lifetime counters
     lifetime_runtime:
@@ -258,6 +262,7 @@ sensor:
     # Front cabinet logo LED (mapped to human-readable text in text_sensor)
     logo_lights:
       internal: true
+      id: logo_lights_number
       name: Logo Lights Number
       on_value:
         then:
@@ -525,6 +530,10 @@ iq2020_history:                          # MOBILE: NVS-persisted 3-tier metrics 
   salt_id: salt_level_sensor
   free_heap_id: esp_free_heap
   heater_runtime_id: heater_total_runtime
+  salt_error_id: salt_error_code_sensor
+  logo_lights_id: logo_lights_number
+  bus_connected_id: spa_bus_connected
+  clean_cycle_id: clean_cycle_switch
   water_temp:
     name: "History Water Temp"
   water_temp_daily:
@@ -553,6 +562,8 @@ iq2020_history:                          # MOBILE: NVS-persisted 3-tier metrics 
     name: "History Heater Monthly"
   free_heap:
     name: "History Free Heap"
+  events:
+    name: "History Events"
 
 interval:
   - interval: 15s
@@ -716,5 +727,13 @@ script:                                # MOBILE: ESP32 rate-of-rise + Ready ETA 
           if (sched_min < 0 || sched_min > 1439) return;
           if (now_min != sched_min || id(auto_clean_last_day) == today) return;
           id(auto_clean_last_day) = today;
-          if (id(jets1).state || id(clean_cycle_switch).state) return;
+          if (id(jets1).state) {
+            id(spa_history).log_auto_clean(true, 1, static_cast<uint16_t>(sched_min));
+            return;
+          }
+          if (id(clean_cycle_switch).state) {
+            id(spa_history).log_auto_clean(true, 2, static_cast<uint16_t>(sched_min));
+            return;
+          }
+          id(spa_history).log_auto_clean(false, 0, static_cast<uint16_t>(sched_min));
           id(clean_cycle_switch).turn_on();

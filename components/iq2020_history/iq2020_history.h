@@ -7,11 +7,23 @@
 #include <cstring>
 #include <vector>
 
+#include "esphome/core/defines.h"
+#ifdef USE_BINARY_SENSOR
+#include "esphome/components/binary_sensor/binary_sensor.h"
+#endif
 #include "esphome/components/sensor/sensor.h"
+#ifdef USE_SWITCH
+#include "esphome/components/switch/switch.h"
+#endif
 #include "esphome/components/text_sensor/text_sensor.h"
 #include "esphome/components/time/real_time_clock.h"
 #include "esphome/core/component.h"
+#include "esphome/core/hal.h"
+#include "esphome/core/log.h"
 #include "esphome/core/preferences.h"
+#ifdef USE_ESP32
+#include <esp_system.h>
+#endif
 
 namespace esphome {
 namespace iq2020_history {
@@ -29,6 +41,41 @@ class IQ2020History : public PollingComponent {
   static constexpr uint16_t kMissingU16 = 0xFFFF;
   static constexpr uint32_t kMagic = 0x49514832UL;  // 'IQH2'
   static constexpr uint16_t kVersion = 2;
+  static constexpr uint32_t kEventMagic = 0x49514531UL;  // 'IQE1'
+  static constexpr uint16_t kEventVersion = 1;
+  static constexpr size_t kMaxEvents = 24;
+  static constexpr uint32_t kEventDedupeSec = 60;
+  static constexpr uint32_t kAutoCleanArmWindowMs = 15000UL;
+
+  enum EventKind : uint8_t {
+    EVENT_NONE = 0,
+    EVENT_AUTO_CLEAN_STARTED = 'A',
+    EVENT_AUTO_CLEAN_SKIPPED = 'S',
+    EVENT_CLEAN_STARTED = 'C',
+    EVENT_CLEAN_ENDED = 'E',
+    EVENT_SALT_FAULT = 'F',
+    EVENT_SALT_CLEARED = 'K',
+    EVENT_LOGO_FAULT = 'L',
+    EVENT_LOGO_CLEARED = 'N',
+    EVENT_BUS_DISCONNECTED = 'D',
+    EVENT_BUS_RECONNECTED = 'R',
+    EVENT_BOOT_RESET = 'B',
+  };
+
+  struct EventEntry {
+    uint32_t ts;
+    uint8_t kind;
+    uint8_t code;
+    uint16_t extra;
+  };
+
+  struct EventLogBlob {
+    uint32_t magic;
+    uint16_t version;
+    uint8_t head;
+    uint8_t count;
+    EventEntry entries[kMaxEvents];
+  };
 
   struct HistoryBlob {
     uint32_t magic;
@@ -90,6 +137,14 @@ class IQ2020History : public PollingComponent {
   void set_salt_source(sensor::Sensor *s) { this->salt_src_ = s; }
   void set_free_heap_source(sensor::Sensor *s) { this->free_heap_src_ = s; }
   void set_heater_runtime_source(sensor::Sensor *s) { this->heater_runtime_src_ = s; }
+  void set_salt_error_source(sensor::Sensor *s) { this->salt_error_src_ = s; }
+  void set_logo_lights_source(sensor::Sensor *s) { this->logo_lights_src_ = s; }
+#ifdef USE_BINARY_SENSOR
+  void set_bus_connected_source(binary_sensor::BinarySensor *bs) { this->bus_connected_src_ = bs; }
+#endif
+#ifdef USE_SWITCH
+  void set_clean_cycle_source(switch_::Switch *sw) { this->clean_cycle_src_ = sw; }
+#endif
 
   void set_water_temp_history(text_sensor::TextSensor *ts) { this->water_temp_out_ = ts; }
   void set_water_temp_daily_history(text_sensor::TextSensor *ts) { this->water_temp_daily_out_ = ts; }
@@ -105,6 +160,18 @@ class IQ2020History : public PollingComponent {
   void set_heater_daily_history(text_sensor::TextSensor *ts) { this->heater_daily_out_ = ts; }
   void set_heater_monthly_history(text_sensor::TextSensor *ts) { this->heater_monthly_out_ = ts; }
   void set_free_heap_history(text_sensor::TextSensor *ts) { this->free_heap_out_ = ts; }
+  void set_events_history(text_sensor::TextSensor *ts) { this->events_out_ = ts; }
+
+  /// Records a daily Auto-Clean trigger or skip (`reason_code`: 1 = Jets 1 active, 2 = already cleaning).
+  void log_auto_clean(bool skipped, uint8_t reason_code, uint16_t sched_min) {
+    if (skipped) {
+      this->record_event_(EVENT_AUTO_CLEAN_SKIPPED, reason_code, sched_min);
+      return;
+    }
+    this->auto_clean_armed_ = true;
+    this->auto_clean_armed_ms_ = millis();
+    this->record_event_(EVENT_AUTO_CLEAN_STARTED, 0, sched_min);
+  }
 
   float get_setup_priority() const override { return setup_priority::LATE; }
 
@@ -116,6 +183,110 @@ class IQ2020History : public PollingComponent {
     } else {
       this->seed_accumulators_from_blob_();
     }
+
+    this->event_pref_ = global_preferences->make_preference<EventLogBlob>(kEventMagic);
+    if (!this->event_pref_.load(&this->event_blob_) || this->event_blob_.magic != kEventMagic ||
+        this->event_blob_.version != kEventVersion || this->event_blob_.head >= kMaxEvents ||
+        this->event_blob_.count > kMaxEvents) {
+      this->reset_event_blob_();
+    }
+
+#ifdef USE_ESP32
+    const int reason = static_cast<int>(esp_reset_reason());
+    if (reason != ESP_RST_UNKNOWN) {
+      this->pending_boot_reason_ = static_cast<uint8_t>(reason);
+    }
+#endif
+
+    if (this->salt_error_src_ != nullptr) {
+      this->salt_error_src_->add_on_state_callback([this](float val) {
+        if (std::isnan(val)) return;
+        const int code = static_cast<int>(std::lround(val));
+        const uint8_t ucode = static_cast<uint8_t>(std::max(0, std::min(255, code)));
+        if (!this->has_salt_error_) {
+          this->has_salt_error_ = true;
+          this->last_salt_error_ = ucode;
+          if (ucode > 0) this->record_event_(EVENT_SALT_FAULT, ucode, 0);
+          return;
+        }
+        if (ucode == this->last_salt_error_) return;
+        const uint8_t prev = this->last_salt_error_;
+        this->last_salt_error_ = ucode;
+        if (ucode > 0) {
+          this->record_event_(EVENT_SALT_FAULT, ucode, 0);
+        } else if (prev > 0) {
+          this->record_event_(EVENT_SALT_CLEARED, prev, 0);
+        }
+      });
+    }
+
+    if (this->logo_lights_src_ != nullptr) {
+      this->logo_lights_src_->add_on_state_callback([this](float val) {
+        if (std::isnan(val)) return;
+        const int code = static_cast<int>(std::lround(val));
+        const uint8_t ucode = static_cast<uint8_t>(std::max(0, std::min(255, code)));
+        const uint8_t fault_code = (ucode >= 3 && ucode <= 7) ? ucode : 0;
+        if (!this->has_logo_fault_) {
+          this->has_logo_fault_ = true;
+          this->last_logo_fault_ = fault_code;
+          if (fault_code > 0) this->record_event_(EVENT_LOGO_FAULT, fault_code, 0);
+          return;
+        }
+        if (fault_code == this->last_logo_fault_) return;
+        const uint8_t prev = this->last_logo_fault_;
+        this->last_logo_fault_ = fault_code;
+        if (fault_code > 0) {
+          this->record_event_(EVENT_LOGO_FAULT, fault_code, 0);
+        } else if (prev > 0) {
+          this->record_event_(EVENT_LOGO_CLEARED, prev, 0);
+        }
+      });
+    }
+
+#ifdef USE_BINARY_SENSOR
+    if (this->bus_connected_src_ != nullptr) {
+      this->bus_connected_src_->add_on_state_callback([this](bool state) {
+        if (!this->has_bus_connected_) {
+          this->has_bus_connected_ = true;
+          this->last_bus_connected_ = state;
+          return;
+        }
+        if (state == this->last_bus_connected_) return;
+        this->last_bus_connected_ = state;
+        if (!state) {
+          this->saw_bus_disconnect_ = true;
+          this->record_event_(EVENT_BUS_DISCONNECTED, 0, 0);
+        } else if (this->saw_bus_disconnect_) {
+          this->record_event_(EVENT_BUS_RECONNECTED, 0, 0);
+        }
+      });
+    }
+#endif
+
+#ifdef USE_SWITCH
+    if (this->clean_cycle_src_ != nullptr) {
+      this->clean_cycle_src_->add_on_state_callback([this](bool state) {
+        if (!this->has_clean_cycle_) {
+          this->has_clean_cycle_ = true;
+          this->last_clean_cycle_ = state;
+          return;
+        }
+        if (state == this->last_clean_cycle_) return;
+        this->last_clean_cycle_ = state;
+        if (state) {
+          if (this->auto_clean_armed_) {
+            const uint32_t elapsed = millis() - this->auto_clean_armed_ms_;
+            this->auto_clean_armed_ = false;
+            if (elapsed <= kAutoCleanArmWindowMs) return;
+          }
+          this->record_event_(EVENT_CLEAN_STARTED, 0, 0);
+        } else {
+          this->record_event_(EVENT_CLEAN_ENDED, 0, 0);
+        }
+      });
+    }
+#endif
+
     this->publish_all_();
   }
 
@@ -274,8 +445,25 @@ class IQ2020History : public PollingComponent {
 
     this->update_current_month_slots_();
 
-    if (rolled_over) {
-      this->save_now();
+    if (this->pending_boot_reason_ != 0) {
+      const bool clock_ready =
+          this->time_ != nullptr && this->time_->now().is_valid();
+      if (clock_ready || this->sample_ticks_ >= 5) {
+        const uint8_t reason = this->pending_boot_reason_;
+        this->pending_boot_reason_ = 0;
+        this->record_event_(EVENT_BOOT_RESET, reason, 0);
+      }
+    }
+
+    if (rolled_over || this->event_dirty_) {
+      if (rolled_over) {
+        this->pref_.save(&this->blob_);
+      }
+      if (this->event_dirty_) {
+        this->event_pref_.save(&this->event_blob_);
+        this->event_dirty_ = false;
+      }
+      global_preferences->sync();
     }
 
     this->sample_ticks_++;
@@ -285,13 +473,134 @@ class IQ2020History : public PollingComponent {
   }
 
   void save_now() {
+    if (this->pending_boot_reason_ != 0) {
+      const uint8_t reason = this->pending_boot_reason_;
+      this->pending_boot_reason_ = 0;
+      this->record_event_(EVENT_BOOT_RESET, reason, 0);
+    }
     this->pref_.save(&this->blob_);
+    if (this->event_dirty_) {
+      this->event_pref_.save(&this->event_blob_);
+      this->event_dirty_ = false;
+    }
     global_preferences->sync();
   }
 
   void on_shutdown() override { this->save_now(); }
 
  protected:
+  void reset_event_blob_() {
+    std::memset(&this->event_blob_, 0, sizeof(this->event_blob_));
+    this->event_blob_.magic = kEventMagic;
+    this->event_blob_.version = kEventVersion;
+  }
+
+  uint32_t current_unix_ts_() const {
+    if (this->time_ == nullptr) return 0;
+    auto now_t = this->time_->now();
+    if (!now_t.is_valid() || now_t.timestamp <= 0) return 0;
+    return static_cast<uint32_t>(now_t.timestamp);
+  }
+
+  static size_t u32_to_base36_(uint32_t v, char *out, size_t cap) {
+    static const char kDigits[] = "0123456789abcdefghijklmnopqrstuvwxyz";
+    if (cap == 0) return 0;
+    if (v == 0) {
+      out[0] = '0';
+      return 1;
+    }
+    char rev[10];
+    size_t len = 0;
+    while (v > 0 && len < sizeof(rev)) {
+      rev[len++] = kDigits[v % 36U];
+      v /= 36U;
+    }
+    if (len > cap) return 0;
+    for (size_t i = 0; i < len; i++) {
+      out[i] = rev[len - 1 - i];
+    }
+    return len;
+  }
+
+  void record_event_(EventKind kind, uint8_t code, uint16_t extra) {
+    const uint32_t ts = this->current_unix_ts_();
+    const uint32_t now_ms = millis();
+    if (this->event_blob_.count > 0) {
+      const size_t last_idx = (this->event_blob_.head + kMaxEvents - 1) % kMaxEvents;
+      const EventEntry &last = this->event_blob_.entries[last_idx];
+      if (last.kind == static_cast<uint8_t>(kind) && last.code == code && last.extra == extra) {
+        if (ts > 0 && last.ts > 0 && ts >= last.ts && (ts - last.ts) < kEventDedupeSec) return;
+        if (this->has_last_event_ms_ && (now_ms - this->last_event_ms_) < (kEventDedupeSec * 1000UL)) return;
+      }
+    }
+
+    EventEntry &dst = this->event_blob_.entries[this->event_blob_.head];
+    dst.ts = ts;
+    dst.kind = static_cast<uint8_t>(kind);
+    dst.code = code;
+    dst.extra = extra;
+    this->event_blob_.head = static_cast<uint8_t>((this->event_blob_.head + 1) % kMaxEvents);
+    if (this->event_blob_.count < kMaxEvents) {
+      this->event_blob_.count++;
+    }
+    this->has_last_event_ms_ = true;
+    this->last_event_ms_ = now_ms;
+    this->event_dirty_ = true;
+
+    ESP_LOGI("iq2020_history", "Event %c code=%u extra=%u ts=%lu", static_cast<char>(kind),
+             static_cast<unsigned>(code), static_cast<unsigned>(extra), static_cast<unsigned long>(ts));
+    this->publish_events_();
+  }
+
+  void publish_events_() {
+    if (this->events_out_ == nullptr) return;
+    char buf[255];
+    size_t pos = 0;
+    std::memcpy(buf, "ev1:", 4);
+    pos = 4;
+    buf[pos] = '\0';
+
+    const size_t count = std::min<size_t>(this->event_blob_.count, kMaxEvents);
+    for (size_t i = 0; i < count; i++) {
+      const size_t idx = (this->event_blob_.head + kMaxEvents - 1 - i) % kMaxEvents;
+      const EventEntry &e = this->event_blob_.entries[idx];
+      if (e.kind == EVENT_NONE) continue;
+
+      char entry[24];
+      size_t elen = u32_to_base36_(e.ts, entry, sizeof(entry) - 2);
+      if (elen == 0) continue;
+      entry[elen++] = static_cast<char>(e.kind);
+
+      const bool emit_code = e.code != 0 || e.kind == EVENT_SALT_FAULT || e.kind == EVENT_SALT_CLEARED ||
+                             e.kind == EVENT_LOGO_FAULT || e.kind == EVENT_LOGO_CLEARED ||
+                             e.kind == EVENT_AUTO_CLEAN_SKIPPED || e.kind == EVENT_BOOT_RESET;
+      if (emit_code) {
+        const int n = std::snprintf(entry + elen, sizeof(entry) - elen, "%u", static_cast<unsigned>(e.code));
+        if (n <= 0 || elen + static_cast<size_t>(n) >= sizeof(entry)) continue;
+        elen += static_cast<size_t>(n);
+      }
+
+      const bool emit_extra =
+          e.kind == EVENT_AUTO_CLEAN_STARTED || e.kind == EVENT_AUTO_CLEAN_SKIPPED || e.extra != 0;
+      if (emit_extra) {
+        const int n = std::snprintf(entry + elen, sizeof(entry) - elen, ".%u", static_cast<unsigned>(e.extra));
+        if (n <= 0 || elen + static_cast<size_t>(n) >= sizeof(entry)) continue;
+        elen += static_cast<size_t>(n);
+      }
+
+      const size_t needed = (i > 0 ? 1 : 0) + elen;
+      if (pos + needed >= sizeof(buf)) break;
+      if (pos + needed > 254) break;
+      if (pos > 4) buf[pos++] = ',';
+      std::memcpy(buf + pos, entry, elen);
+      pos += elen;
+      buf[pos] = '\0';
+    }
+
+    if (!this->events_out_->has_state() || this->events_out_->state != buf) {
+      this->events_out_->publish_state(buf);
+    }
+  }
   void reset_blob_() {
     std::memset(&this->blob_, 0, sizeof(this->blob_));
     this->blob_.magic = kMagic;
@@ -588,6 +897,7 @@ class IQ2020History : public PollingComponent {
     publish_series_(this->salt_monthly_out_, prefix_1mo, this->blob_.monthly_salt_level, 0, kMonthlySlots, 0, 1.0);
     publish_series_(this->heater_monthly_out_, prefix_1mo, this->blob_.monthly_heater_hours_x10, 0, kMonthlySlots, 1,
                     0.1);
+    this->publish_events_();
   }
 
   time::RealTimeClock *time_{ nullptr };
@@ -600,6 +910,14 @@ class IQ2020History : public PollingComponent {
   sensor::Sensor *salt_src_{ nullptr };
   sensor::Sensor *free_heap_src_{ nullptr };
   sensor::Sensor *heater_runtime_src_{ nullptr };
+  sensor::Sensor *salt_error_src_{ nullptr };
+  sensor::Sensor *logo_lights_src_{ nullptr };
+#ifdef USE_BINARY_SENSOR
+  binary_sensor::BinarySensor *bus_connected_src_{ nullptr };
+#endif
+#ifdef USE_SWITCH
+  switch_::Switch *clean_cycle_src_{ nullptr };
+#endif
 
   text_sensor::TextSensor *water_temp_out_{ nullptr };
   text_sensor::TextSensor *water_temp_daily_out_{ nullptr };
@@ -615,9 +933,28 @@ class IQ2020History : public PollingComponent {
   text_sensor::TextSensor *heater_daily_out_{ nullptr };
   text_sensor::TextSensor *heater_monthly_out_{ nullptr };
   text_sensor::TextSensor *free_heap_out_{ nullptr };
+  text_sensor::TextSensor *events_out_{ nullptr };
 
   ESPPreferenceObject pref_;
   HistoryBlob blob_{};
+  ESPPreferenceObject event_pref_;
+  EventLogBlob event_blob_{};
+  bool event_dirty_{ false };
+  uint8_t pending_boot_reason_{ 0 };
+
+  bool has_salt_error_{ false };
+  uint8_t last_salt_error_{ 0 };
+  bool has_logo_fault_{ false };
+  uint8_t last_logo_fault_{ 0 };
+  bool has_bus_connected_{ false };
+  bool last_bus_connected_{ false };
+  bool saw_bus_disconnect_{ false };
+  bool has_clean_cycle_{ false };
+  bool last_clean_cycle_{ false };
+  bool auto_clean_armed_{ false };
+  uint32_t auto_clean_armed_ms_{ 0 };
+  bool has_last_event_ms_{ false };
+  uint32_t last_event_ms_{ 0 };
 
   double water_sum_{ 0.0 };
   uint32_t water_cnt_{ 0 };
