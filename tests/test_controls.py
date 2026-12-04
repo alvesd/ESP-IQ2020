@@ -31,6 +31,7 @@ def harness(component):
     defines = "\n".join(re.findall(r"^#define .+$", header, flags=re.M))
     code = r'''
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <stdexcept>
 #include <string>
@@ -67,6 +68,9 @@ public:
     int lights_cycle_request[4] = {}, lights_cycle_frozen[4] = {};
     unsigned char processingBuffer[256] = {};
     unsigned long next_poll = 0, next_retry = 0;
+    uint32_t last_poll_ms_ = 0, poll_interval_ms_ = 0, last_retry_ms_ = 0;
+    bool retrying_ = false;
+    void schedule_poll_in(uint32_t now, uint32_t delay_ms) { last_poll_ms_ = now; poll_interval_ms_ = delay_ms; }
     int next_retry_count = 0, cmdlen = 140, ace_status = 0;
     unsigned char audio_module_address = 0x33, salt_module_address = 0x29;
     std::vector<std::vector<unsigned char>> sent;
@@ -326,6 +330,8 @@ class ControlTests(unittest.TestCase):
 def polling_harness(component):
     source = (component / "iq2020.cpp").read_text(encoding="utf-8-sig")
     header = (component / "iq2020.h").read_text(encoding="utf-8-sig")
+    wrap_safe = "schedule_poll_in" in source
+    tick_type = "uint32_t" if wrap_safe else "unsigned long"
     code = r'''
 #include <algorithm>
 #include <cstdint>
@@ -339,8 +345,7 @@ def polling_harness(component):
 #define ESP_LOGW(...)
 #define ESP_LOGE(...)
 #define USE_TEXT_SENSOR
-unsigned long clock_ms = 1000;
-unsigned long millis() { return clock_ms; }
+''' + f"{tick_type} clock_ms = 1000;\n{tick_type} millis() {{ return clock_ms; }}\n" + r'''
 void require(bool ok, const char *message) { if (!ok) throw std::runtime_error(message); }
 void *checked_memcpy(void *dst, const void *src, size_t size) {
     auto d = reinterpret_cast<uintptr_t>(dst), s = reinterpret_cast<uintptr_t>(src);
@@ -375,8 +380,13 @@ public:
 #endif
     bool active_ = true, legacy_polling_ = false, version_polling_done = false;
     int delay_start_ = 30, version_poll_count = 0, got_iq_data = 0, polling_rate_ = 65;
-    unsigned long activate_at_ = 0, next_poll = 0, next_retry = 0, last_iq_poll = 0;
+    unsigned long activate_at_ = 0, next_poll = 0, next_retry = 0;
+    ''' + tick_type + r''' last_iq_poll = 0;
     unsigned long connectionKit = 1, last_pin_check_time = 0;
+    uint32_t activate_start_ms_ = 0, activate_delay_ms_ = 0, last_poll_ms_ = 0, poll_interval_ms_ = 0, last_retry_ms_ = 0;
+    uint32_t connection_kit_last_ms_ = 0, last_pin_check_time_ = 0;
+    bool connection_kit_seen_ = true, retrying_ = false;
+    void schedule_poll_in(uint32_t now, uint32_t delay_ms) { last_poll_ms_ = now; poll_interval_ms_ = delay_ms; }
     int next_retry_count = 0, switch_pending[SWITCHCOUNT];
     std::string versionstr;
     unsigned char outboundBuffer[IQ2020OUTBUFLEN] = {}, processingBuffer[IQ202BUFLEN] = {};
@@ -450,11 +460,13 @@ void retry() {
     clock_ms = 12000; c.pollState();
     require(stream.sent.back()[5] == 2, "General polling must continue between IQ retries");
     c.next_poll = 200000;
+    c.schedule_poll_in(clock_ms, 188000U);
     clock_ms = 75999; c.loop();
     require(stream.iq_count() == 3, "Retry must respect the 65-second interval");
     clock_ms = 76000; c.loop();
     require(stream.iq_count() == 4, "IQ retry must not be postponed by other spa traffic");
     c.next_poll = 300000;
+    c.schedule_poll_in(clock_ms, 224000U);
     clock_ms = 141000; c.loop();
     require(stream.iq_count() == 5, "Unanswered IQ polls must continue retrying");
     c.got_iq_data = 5;
@@ -462,8 +474,9 @@ void retry() {
     require(stream.iq_count() == 5 && stream.sent.back()[5] == 2, "A received IQ response must stop retries");
     c.got_iq_data = 3;
     c.polling_rate_ = 5;
-    c.last_iq_poll = std::numeric_limits<unsigned long>::max() - 1000;
-    c.next_poll = std::numeric_limits<unsigned long>::max();
+    c.last_iq_poll = std::numeric_limits<decltype(c.last_iq_poll)>::max() - 1000;
+    c.next_poll = std::numeric_limits<decltype(c.next_poll)>::max();
+    c.schedule_poll_in(c.last_iq_poll, 100000U);
     clock_ms = c.last_iq_poll + 4999; c.loop();
     require(stream.iq_count() == 5, "Wrapped retry must not fire early");
     clock_ms = c.last_iq_poll + 5000; c.loop();
