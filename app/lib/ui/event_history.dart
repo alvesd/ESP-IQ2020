@@ -54,6 +54,7 @@ String _logoFaultDescription(int code) => switch (code) {
       5 => 'Power & Ready flashing',
       6 => 'Power & Ready alternating',
       7 => 'Power & Ready salt error',
+      8 => 'Salt system reminder',
       _ => 'Status code $code',
     };
 
@@ -142,11 +143,19 @@ SpaEvent? _decodeEventToken(String token) {
       category = SpaEventCategory.fault;
       severity = SpaEventSeverity.resolved;
     case 'L':
-      title = 'Spa status fault';
-      detail = _logoFaultDescription(code);
-      category = SpaEventCategory.fault;
-      severity = SpaEventSeverity.fault;
-      isFaultLike = true;
+      if (code == 8) {
+        title = 'Salt system reminder';
+        detail = '10-day water test or cartridge check';
+        category = SpaEventCategory.fault;
+        severity = SpaEventSeverity.warning;
+        isFaultLike = true;
+      } else {
+        title = 'Spa status fault';
+        detail = _logoFaultDescription(code);
+        category = SpaEventCategory.fault;
+        severity = SpaEventSeverity.fault;
+        isFaultLike = true;
+      }
     case 'N':
       title = 'Spa status cleared';
       detail = code > 0 ? '${_logoFaultDescription(code)} resolved' : 'Returned to normal';
