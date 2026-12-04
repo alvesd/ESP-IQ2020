@@ -73,7 +73,8 @@ namespace iq2020_select {
 				this->publish_state(opts[value]);
 			}
 		} else {
-			if (value == 0) { value = static_cast<int>(opts.size()); }
+			if ((value == 9) && (opts.size() < 9)) { value = 8; } // "Cycle off" without a 9th option shows as Cycle
+			if (value == 0) { value = 8; } // Attempt to keep from going to negative index (??)
 			if ((value >= 1) && (static_cast<size_t>(value) <= opts.size())) {
 				this->publish_state(opts[value - 1]);
 			}

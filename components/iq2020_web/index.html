@@ -331,6 +331,7 @@ function isUsage(e) { const k = oid(e); return !!DUR[e.uom] || k.includes("runti
 function parseLogoState(e) {
   if (!e || !e.state || e.state === "NA") return 0;
   const s = String(e.state).toLowerCase();
+  if (s.includes("reminder") || s === "8") return 8;
   if (s.includes("salt error") || s === "7") return 7;
   if (s.includes("alternate") || s === "6") return 6;
   if (s.includes("power and ready flash") || s.includes("power & ready flash") || s === "5") return 5;
@@ -350,6 +351,7 @@ function logoLeds(st, ph) {
     case 5: return [p < 0.5, p < 0.5];
     case 6: return [p < 0.5, p >= 0.5];
     case 7: return [p < 0.25, true];
+    case 8: return [p < 0.25, true];
     default: return [false, false];
   }
 }
@@ -1044,7 +1046,7 @@ function renderSettingsHistory(g, isF) {
 }
 
 function _logoFaultDesc(code) {
-  return {3:"Ready light flashing",4:"Power light flashing",5:"Power & Ready flashing",6:"Power & Ready alternating",7:"Power & Ready salt error"}[code] || `Status code ${code}`;
+  return {3:"Ready light flashing",4:"Power light flashing",5:"Power & Ready flashing",6:"Power & Ready alternating",7:"Power & Ready salt error",8:"Salt system reminder"}[code] || `Status code ${code}`;
 }
 function _resetReasonDesc(code) {
   return {1:"Power-on reset",3:"Software / OTA reboot",4:"Panic / Crash reset",5:"Interrupt watchdog reset",6:"Task watchdog reset",7:"Watchdog reset",9:"Brownout reset"}[code] || `Reset code ${code}`;
@@ -1070,7 +1072,10 @@ function parseEvents(raw) {
     else if (kind === "E") { title = "Clean Cycle ended"; detail = "Completed cycle"; cat = "clean"; sev = "neutral"; }
     else if (kind === "F") { title = `Salt fault · Code ${code}`; detail = "Reported by salt system"; cat = "fault"; sev = "fault"; faultLike = true; }
     else if (kind === "K") { title = "Salt fault cleared"; detail = code > 0 ? `Previous Code ${code} resolved` : "Returned to normal"; cat = "fault"; sev = "resolved"; }
-    else if (kind === "L") { title = "Spa status fault"; detail = _logoFaultDesc(code); cat = "fault"; sev = "fault"; faultLike = true; }
+    else if (kind === "L") {
+      if (code === 8) { title = "Salt system reminder"; detail = "10-day water test or cartridge check"; cat = "fault"; sev = "warn"; faultLike = true; }
+      else { title = "Spa status fault"; detail = _logoFaultDesc(code); cat = "fault"; sev = "fault"; faultLike = true; }
+    }
     else if (kind === "N") { title = "Spa status cleared"; detail = code > 0 ? `${_logoFaultDesc(code)} resolved` : "Returned to normal"; cat = "fault"; sev = "resolved"; }
     else if (kind === "D") { title = "Spa bus disconnected"; detail = "No RS485 response from controller"; cat = "fault"; sev = "fault"; faultLike = true; }
     else if (kind === "R") { title = "Spa bus reconnected"; detail = "RS485 communication restored"; cat = "fault"; sev = "resolved"; }
@@ -1166,6 +1171,8 @@ function renderTabBody(tab, g, isF) {
     const logoSt = g.logoLight ? parseLogoState(g.logoLight) : 0;
     if (!Number.isNaN(saltErrV) && Math.round(saltErrV) > 0) {
       activeFault = { title: `Salt Fault · Error Code ${Math.round(saltErrV)}`, sub: "Check salt cartridge & connections" };
+    } else if (logoSt === 8) {
+      activeFault = { title: "Salt System Reminder", sub: "Test water & check salt cartridge" };
     } else if (logoSt >= 3) {
       activeFault = { title: "Spa Status Fault", sub: g.logoLight.state || _logoFaultDesc(logoSt) };
     } else if (g.busConn && g.busConn.value === false) {

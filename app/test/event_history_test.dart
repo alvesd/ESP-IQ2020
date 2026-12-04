@@ -165,10 +165,11 @@ void main() {
           '${tsNov}D,'
           '${tsNov}R,'
           '${ts2049}B4,'
-          '${tsNov}B3';
+          '${tsNov}B3,'
+          '${tsNov}L8';
 
       final events = parseSpaEvents(raw);
-      expect(events, hasLength(13));
+      expect(events, hasLength(14));
 
       expect(events[0].rawKind, 'A');
       expect(events[0].timestamp, isNull);
@@ -228,8 +229,11 @@ void main() {
       expect(events[12].isFaultLike, isFalse);
 
       // Filter helper coverage
-      expect(events.where((e) => e.matchesFilter(EventFilter.faults)).length, 4);
+      expect(events.where((e) => e.matchesFilter(EventFilter.faults)).length, 5);
       expect(events.where((e) => e.matchesFilter(EventFilter.clean)).length, 5);
+      final reminder = events.firstWhere((e) => e.title == 'Salt system reminder');
+      expect(reminder.detail, '10-day water test or cartridge check');
+      expect(reminder.severity, SpaEventSeverity.warning);
       expect(events.where((e) => e.matchesFilter(EventFilter.system)).length, 2);
     });
   });

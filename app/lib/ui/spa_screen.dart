@@ -457,7 +457,9 @@ class _SpaScreenState extends State<SpaScreen> {
     } else if (g.logoLight != null) {
       final logoState = parseLogoLightState(c.states[g.logoLight!.key]);
       if (logoState.isAnimated) {
-        activeFault = ('Spa Status Fault', logoState.label);
+        activeFault = logoState == LogoLightState.saltReminder
+            ? ('Salt System Reminder', 'Test water & check salt cartridge')
+            : ('Spa Status Fault', logoState.label);
       }
     }
     if (activeFault == null &&
