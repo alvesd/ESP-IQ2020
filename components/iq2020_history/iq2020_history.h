@@ -225,7 +225,7 @@ class IQ2020History : public PollingComponent {
         if (std::isnan(val)) return;
         const int code = static_cast<int>(std::lround(val));
         const uint8_t ucode = static_cast<uint8_t>(std::max(0, std::min(255, code)));
-        const uint8_t fault_code = (ucode >= 3 && ucode <= 7) ? ucode : 0;
+        const uint8_t fault_code = (ucode >= 3 && ucode <= 8) ? ucode : 0;
         if (!this->has_logo_fault_) {
           this->has_logo_fault_ = true;
           this->last_logo_fault_ = fault_code;

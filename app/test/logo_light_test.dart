@@ -20,6 +20,7 @@ void main() {
         'Power and ready flash': LogoLightState.powerAndReadyFlash,
         'Power and ready alternate': LogoLightState.powerAndReadyAlternate,
         'Power and ready salt error': LogoLightState.saltError,
+        'Salt system reminder': LogoLightState.saltReminder,
         'POWER ON & READY ON': LogoLightState.powerAndReady,
       };
       for (final entry in cases.entries) {
@@ -37,6 +38,7 @@ void main() {
         LogoLightState.powerAndReadyFlash,
         LogoLightState.powerAndReadyAlternate,
         LogoLightState.saltError,
+        LogoLightState.saltReminder,
       ];
       for (var i = 0; i < expected.length; i++) {
         expect(parseLogoLightState(EntityState(key: 1, number: i.toDouble())), expected[i]);
@@ -67,6 +69,8 @@ void main() {
       expect(logoLightLedsAt(LogoLightState.saltError, 0.1), (true, true));
       expect(logoLightLedsAt(LogoLightState.saltError, 0.4), (false, true));
       expect(logoLightLedsAt(LogoLightState.saltError, 0.7), (false, true));
+      expect(logoLightLedsAt(LogoLightState.saltReminder, 0.1), (true, true));
+      expect(logoLightLedsAt(LogoLightState.saltReminder, 0.7), (false, true));
     });
   });
 

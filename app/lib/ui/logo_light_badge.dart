@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../api/messages.dart';
 
-/// Operating states reported by the `iq2020` `logo_lights` sensor (states 0..7).
+/// Operating states reported by the `iq2020` `logo_lights` sensor (states 0..8).
 enum LogoLightState {
   unknown('Unknown'),
   powerOn('Power on'),
@@ -12,7 +12,8 @@ enum LogoLightState {
   powerFlash('Power flash'),
   powerAndReadyFlash('Power & ready flash'),
   powerAndReadyAlternate('Power & ready alternate'),
-  saltError('Salt error');
+  saltError('Salt error'),
+  saltReminder('Salt system reminder');
 
   final String label;
   const LogoLightState(this.label);
@@ -23,7 +24,9 @@ enum LogoLightState {
       };
 
   Duration get period =>
-      this == LogoLightState.saltError ? const Duration(milliseconds: 3500) : const Duration(seconds: 1);
+      (this == LogoLightState.saltError || this == LogoLightState.saltReminder)
+          ? const Duration(milliseconds: 3500)
+          : const Duration(seconds: 1);
 }
 
 /// Maps either the template text sensor (`"Power on & ready on"`, etc.) or the raw numeric
@@ -35,6 +38,7 @@ LogoLightState parseLogoLightState(EntityState? state) {
   if (text.isNotEmpty) {
     final numeric = int.tryParse(text);
     if (numeric != null) return _stateFromCode(numeric);
+    if (text.contains('reminder')) return LogoLightState.saltReminder;
     if (text.contains('salt')) return LogoLightState.saltError;
     if (text.contains('alternate')) return LogoLightState.powerAndReadyAlternate;
     final hasPower = text.contains('power');
@@ -60,6 +64,7 @@ LogoLightState _stateFromCode(int code) => switch (code) {
       5 => LogoLightState.powerAndReadyFlash,
       6 => LogoLightState.powerAndReadyAlternate,
       7 => LogoLightState.saltError,
+      8 => LogoLightState.saltReminder,
       _ => LogoLightState.unknown,
     };
 
@@ -73,6 +78,7 @@ LogoLightState _stateFromCode(int code) => switch (code) {
       LogoLightState.powerAndReadyFlash => (phase < 0.5, phase < 0.5),
       LogoLightState.powerAndReadyAlternate => (phase < 0.5, phase >= 0.5),
       LogoLightState.saltError => (phase < 0.29, true),
+      LogoLightState.saltReminder => (phase < 0.29, true),
     };
 
 final _svgTokenRe = RegExp(r'[MmLlHhVvCcSsZz]|[-+]?(?:\d*\.\d+|\d+)');
